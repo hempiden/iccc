@@ -82,7 +82,7 @@ export default function PhoneAuthLogin({ onLoginSuccess }: PhoneAuthLoginProps) 
             <ul className="space-y-2 text-[11px] text-slate-300 leading-relaxed">
               <li className="flex items-start gap-2">
                 <Database className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                <span>Every account gets its own isolated cloud bucket tied to your verified identity.</span>
+                <span>Survey files you upload stay on this computer and are never sent to any server.</span>
               </li>
               <li className="flex items-start gap-2">
                 <Upload className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />

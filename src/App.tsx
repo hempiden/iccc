@@ -28,14 +28,12 @@ import {
   appendVoCRecords,
   seedUserSampleData,
   findColleagueByPhoneNumber,
-  clearVoCRecords,
   deleteVoCRecords,
   clearLegacySharedStorage,
   getUserNotificationsStorageKey
 } from './utils/firebaseSync';
 import { healRecordTimeline } from './utils/parser';
 import { exportMasterExcelWorkbook } from './utils/excelDatabase';
-import { syncRecordToPowerAutomate, syncBatchToPowerAutomate } from './utils/powerAutomateSync';
 
 // Helper to sanitize database loaded date fields that might contain Excel serial formats (e.g. "45980")
 const sanitizeExcelDateString = (val: string | undefined): string | undefined => {
@@ -438,10 +436,9 @@ export default function App() {
       const saved = await saveVoCRecord(currentUser.id, ownedRecord);
       setRecords(prev => prev.map(r => r.id === ownedRecord.id ? saved : r));
       // Automatically trigger Power Automate webhook if configured
-      syncRecordToPowerAutomate(saved, 'UPDATE');
     } catch (e) {
       console.error('Failed to sync updated record to private bucket:', e);
-      setDbError('Failed to save your record edit to your cloud bucket.');
+      setDbError('Failed to save your record edit on this computer.');
     }
   };
 
@@ -476,13 +473,12 @@ export default function App() {
     try {
       setLoadingDb(true);
       setDbError(null);
-      await clearVoCRecords(currentUser.id);
+      // One local transaction: all new records saved, or the old data stays.
       const saved = await batchSaveVoCRecords(currentUser.id, newRecords);
       setRecords(saved);
-      syncBatchToPowerAutomate(saved, 'BATCH_OVERWRITE_UPLOAD');
     } catch (e) {
       console.error('Failed to batch save loaded records to user bucket:', e);
-      setDbError('Failed to save uploaded records to your private cloud bucket.');
+      setDbError('Failed to save uploaded records on this computer.');
       throw e;
     } finally {
       setLoadingDb(false);
@@ -497,10 +493,9 @@ export default function App() {
       setDbError(null);
       const combined = await appendVoCRecords(currentUser.id, newRecords);
       setRecords(combined);
-      syncBatchToPowerAutomate(newRecords, 'APPEND_UPLOAD');
     } catch (e) {
       console.error('Failed to batch save appended records to user bucket:', e);
-      setDbError('Failed to append uploaded records to your private cloud bucket.');
+      setDbError('Failed to append uploaded records on this computer.');
       throw e;
     } finally {
       setLoadingDb(false);
@@ -914,7 +909,7 @@ export default function App() {
                       My VoC Data Ingestion Center
                     </h2>
                     <p className="text-xs sm:text-sm text-slate-300 leading-relaxed font-medium">
-                      Upload your Customer Experience Voice of Customer survey results from Excel sheets or CSV logs. All uploaded files are stored strictly inside your own private account bucket and are never visible to any other user.
+                      Upload your Customer Experience Voice of Customer survey results from Excel sheets or CSV logs. Files are read in your browser and saved only on this computer (browser storage). Nothing you upload is sent to any server.
                     </p>
                   </div>
                 </div>
@@ -1072,7 +1067,7 @@ export default function App() {
                       DHL iCCC Voice & Slide Intelligence Workspace
                     </h2>
                     <p className="text-xs sm:text-sm text-slate-300 leading-relaxed font-medium">
-                      Power BI Weekly charts and the executive-ready slide compilation suite integrated in one cohesive dashboard. Your uploaded surveys are isolated in your personal cloud bucket.
+                      Power BI Weekly charts and the executive-ready slide compilation suite integrated in one cohesive dashboard. Your uploaded surveys stay on this computer and are never sent to any server.
                     </p>
                   </div>
                 </div>
@@ -1087,7 +1082,7 @@ export default function App() {
                         Your Personal VoC Data Bucket is Empty
                       </h3>
                       <p className="text-xs text-slate-600 leading-relaxed">
-                        Every user gets their own isolated data bucket so no one else can see your data. Upload your Excel or CSV survey file to get started, or load sample demo records into your private bucket.
+                        Your survey data stays on this computer, so no one else can see it. Upload your Excel or CSV survey file to get started, or load sample demo records into your private bucket.
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center justify-center gap-3 pt-2">

@@ -4,6 +4,29 @@ import { Upload, FileSpreadsheet, AlertCircle, CheckCircle, HelpCircle, Download
 import { VoCRecord, ActionOwner, VoCComment, TimelineEvent } from '../types';
 import { parseActionDetails, inferStatus, getNPSCategory, classifyTopic, analyzeSentiment } from '../utils/parser';
 import { exportMasterExcelWorkbook } from '../utils/excelDatabase';
+import { fetchVoCRecords } from '../utils/firebaseSync';
+
+/** Row-by-row account of what happened to an uploaded file. */
+interface UploadReport {
+  fileName: string;
+  sheetUsed: string;
+  sheetsIgnored: string[];
+  headerRow: number;
+  rowsInSheet: number;
+  blankRows: number;
+  emptyRows: number[];
+  imported: number;
+  duplicates: { id: string; rows: number[] }[];
+  updatedExisting: number;
+  filled: { score: number[]; scoreOutOfRange: number[]; owner: number[]; comment: number[]; transaction: number[] };
+  expectedStored: number;
+  verifiedStored: number;
+  missingAfterSave: string[];
+  verified: boolean;
+}
+
+const listRows = (rows: number[], max = 12): string =>
+  (rows.length === 1 ? 'row ' : 'rows ') + (rows.length <= max ? rows.join(', ') : `${rows.slice(0, max).join(', ')} and ${rows.length - max} more`);
 
 interface ExcelUploaderProps {
   onRecordsLoaded: (records: VoCRecord[]) => Promise<void>;
@@ -17,6 +40,7 @@ export default function ExcelUploader({ onRecordsLoaded, onAppendRecords, curren
   const [dragActive, setDragActive] = useState(false);
   const [status, setStatus] = useState<{ type: 'idle' | 'success' | 'error'; message: string }>({ type: 'idle', message: '' });
   const [uploadMode, setUploadMode] = useState<'replace' | 'append'>('replace');
+  const [report, setReport] = useState<UploadReport | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleDrag = (e: React.DragEvent) => {
@@ -142,6 +166,7 @@ export default function ExcelUploader({ onRecordsLoaded, onAppendRecords, curren
     }
 
     setStatus({ type: 'idle', message: '' });
+    setReport(null);
     const reader = new FileReader();
 
     reader.onload = async (e) => {
@@ -270,6 +295,15 @@ export default function ExcelUploader({ onRecordsLoaded, onAppendRecords, curren
         // Parse starting from the detected header row index
         const rawJson = XLSX.utils.sheet_to_json(worksheet, { range: headerRowIdx });
 
+        // Completeness bookkeeping: how many data rows the sheet really has
+        const sheetRange = worksheet['!ref'] ? XLSX.utils.decode_range(worksheet['!ref']) : null;
+        const rowsInSheet = sheetRange ? Math.max(0, sheetRange.e.r - Math.max(headerRowIdx, sheetRange.s.r)) : rawJson.length;
+        const excelRow = (row: any, idx: number): number =>
+          typeof row?.__rowNum__ === 'number' ? row.__rowNum__ + 1 : headerRowIdx + idx + 2;
+        const emptyRows: number[] = [];
+        const filled = { score: [] as number[], scoreOutOfRange: [] as number[], owner: [] as number[], comment: [] as number[], transaction: [] as number[] };
+        const rowsById = new Map<string, number[]>();
+
         if (rawJson.length === 0) {
           setStatus({ type: 'error', message: 'The uploaded file appears to be empty or has no recognizable header row.' });
           return;
@@ -291,8 +325,10 @@ export default function ExcelUploader({ onRecordsLoaded, onAppendRecords, curren
           const hasLikelihood = likelihoodVal !== undefined && String(likelihoodVal).trim() !== '';
           const hasComment = commentVal !== undefined && String(commentVal).trim() !== '';
 
+          const rowNo = excelRow(row, idx);
           if (!hasSurveyId && !hasLikelihood && !hasComment) {
             skippedRows++;
+            emptyRows.push(rowNo);
             return; // Skip empty row
           }
 
@@ -345,12 +381,19 @@ export default function ExcelUploader({ onRecordsLoaded, onAppendRecords, curren
 
           // Parse Likelihood NPS score (default to 5 if empty or invalid)
           let likelihood = 5;
+          let scoreRead = false;
           if (likelihoodVal !== undefined) {
             const parsedScore = parseInt(String(likelihoodVal).trim(), 10);
             if (!isNaN(parsedScore)) {
+              scoreRead = true;
+              if (parsedScore < 0 || parsedScore > 10) filled.scoreOutOfRange.push(rowNo);
               likelihood = Math.max(0, Math.min(10, parsedScore));
             }
           }
+          if (!scoreRead) filled.score.push(rowNo);
+          if (!hasComment) filled.comment.push(rowNo);
+          if (!ownerVal || !String(ownerVal).trim()) filled.owner.push(rowNo);
+          if (!transactionNameVal || !String(transactionNameVal).trim()) filled.transaction.push(rowNo);
 
           const comment = commentVal ? String(commentVal).trim() : 'No comment provided.';
           const actionDetailsRaw = actionDetailsVal ? String(actionDetailsVal).trim() : '';
@@ -374,6 +417,8 @@ export default function ExcelUploader({ onRecordsLoaded, onAppendRecords, curren
           // Determine ID
           const cleanTopic = topic ? topic.replace(/[^a-zA-Z0-9]/g, '_') : 'General';
           const id = recordIdVal ? String(recordIdVal).trim() : `${cleanSurveyId}_${cleanTopic}`;
+          if (!rowsById.has(id)) rowsById.set(id, []);
+          rowsById.get(id)!.push(rowNo);
 
           // Reconstruct timeline events (Sheet 3 > JSON Column > Raw Action Details Parsing)
           let timeline: TimelineEvent[] = [];
@@ -475,27 +520,67 @@ export default function ExcelUploader({ onRecordsLoaded, onAppendRecords, curren
         const totalRestoredComments = parsedRecords.reduce((acc, r) => acc + (r.comments?.length || 0), 0);
         const totalSummaries = parsedRecords.filter(r => !!r.customSummary || !!r.actionSummary).length;
 
+        const duplicates = Array.from(rowsById.entries())
+          .filter(([, rows]) => rows.length > 1)
+          .map(([id, rows]) => ({ id, rows }));
+        const uniqueIds = Array.from(rowsById.keys());
+        const existingIds = new Set(allRecords.map(r => r.id));
+        const updatedExisting = uploadMode === 'append' ? uniqueIds.filter(id => existingIds.has(id)).length : 0;
+        const expectedStored = uploadMode === 'append'
+          ? new Set([...existingIds, ...uniqueIds]).size
+          : uniqueIds.length;
+
+        setStatus({
+          type: 'idle',
+          message: uploadMode === 'append'
+            ? `Appending ${uniqueIds.length} records on this computer...`
+            : `Replacing your data with ${uniqueIds.length} records on this computer...`
+        });
         if (uploadMode === 'append') {
-          setStatus({
-            type: 'idle',
-            message: `Appending ${parsedRecords.length} records to local workspace...`
-          });
           await onAppendRecords(parsedRecords);
-          setStatus({
-            type: 'success',
-            message: `Successfully appended ${parsedRecords.length} customer records (Restored ${totalSummaries} custom summaries & ${totalRestoredComments} conversation comments)!`
-          });
         } else {
-          setStatus({
-            type: 'idle',
-            message: `Replacing database with ${parsedRecords.length} records...`
-          });
           await onRecordsLoaded(parsedRecords);
-          setStatus({
-            type: 'success',
-            message: `Successfully restored ${parsedRecords.length} customer records with full fidelity (${totalSummaries} custom summaries, ${totalRestoredComments} follow-up comments)!`
-          });
         }
+
+        // Read the data back from disk and check every uploaded record is there
+        let storedIds = new Set<string>();
+        let verifiedStored = 0;
+        if (currentUser?.id) {
+          const stored = await fetchVoCRecords(currentUser.id);
+          storedIds = new Set(stored.map(r => r.id));
+          verifiedStored = stored.length;
+        }
+        const missingAfterSave = uniqueIds.filter(id => !storedIds.has(id));
+        const verified = !!currentUser?.id && missingAfterSave.length === 0 && verifiedStored === expectedStored;
+
+        const sheetRowsWithData = rawJson.length;
+        setReport({
+          fileName: file.name,
+          sheetUsed: masterSheetName,
+          sheetsIgnored: sheetNames.filter(n => n !== masterSheetName && n !== commentsSheetName && n !== timelineSheetName),
+          headerRow: headerRowIdx + 1,
+          rowsInSheet: Math.max(rowsInSheet, sheetRowsWithData),
+          blankRows: Math.max(0, rowsInSheet - sheetRowsWithData),
+          emptyRows,
+          imported: parsedRecords.length,
+          duplicates,
+          updatedExisting,
+          filled,
+          expectedStored,
+          verifiedStored,
+          missingAfterSave,
+          verified,
+        });
+
+        setStatus(verified
+          ? {
+              type: 'success',
+              message: `Saved and checked: ${uniqueIds.length} records from ${file.name} are stored on this computer (${totalSummaries} summaries, ${totalRestoredComments} follow-up comments restored). See the completeness report below.`
+            }
+          : {
+              type: 'error',
+              message: `The save could not be fully confirmed: ${missingAfterSave.length} record(s) were not found when read back. See the report below and upload again.`
+            });
 
       } catch (err: any) {
         console.error(err);
@@ -555,7 +640,7 @@ export default function ExcelUploader({ onRecordsLoaded, onAppendRecords, curren
               Upload to My Private VoC Bucket
             </h2>
             <p className="text-xs text-gray-500 mt-1">
-              Upload previously exported DHL VoC Master Workbooks or raw survey logs. Your data is stored strictly inside your own private account bucket.
+              Upload previously exported DHL VoC Master Workbooks or raw survey logs. Files are read in your browser and saved only on this computer. Nothing is uploaded to any server.
             </p>
           </div>
           
@@ -648,6 +733,8 @@ export default function ExcelUploader({ onRecordsLoaded, onAppendRecords, curren
           </div>
         )}
 
+        {report && <CompletenessReport report={report} />}
+
         {/* Quick Help Collapsible Panel */}
         <div className="mt-4 bg-slate-50 border border-slate-100/80 rounded-xl p-3.5 text-xs text-slate-600">
           <span className="font-semibold text-slate-700 flex items-center gap-1.5 mb-1.5">
@@ -662,6 +749,66 @@ export default function ExcelUploader({ onRecordsLoaded, onAppendRecords, curren
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function CompletenessReport({ report }: { report: UploadReport }) {
+  const dupRows = report.duplicates.reduce((acc, d) => acc + d.rows.length - 1, 0);
+  const lines: { label: string; value: React.ReactNode; warn?: boolean }[] = [
+    { label: 'Sheet read', value: `"${report.sheetUsed}" (headers on row ${report.headerRow})` },
+    { label: 'Rows below the header', value: report.rowsInSheet },
+    { label: 'Blank rows (nothing in them)', value: report.blankRows },
+    { label: 'Rows with no survey ID, score or comment (skipped)', value: report.emptyRows.length ? `${report.emptyRows.length} — ${listRows(report.emptyRows)}` : 0, warn: report.emptyRows.length > 0 },
+    { label: 'Rows imported', value: report.imported },
+    { label: 'Rows merged because they share an ID', value: dupRows ? `${dupRows} — ${report.duplicates.slice(0, 5).map(d => `${d.id} (rows ${d.rows.join(', ')})`).join('; ')}${report.duplicates.length > 5 ? ` and ${report.duplicates.length - 5} more IDs` : ''}` : 0, warn: dupRows > 0 },
+  ];
+  if (report.updatedExisting > 0) {
+    lines.push({ label: 'Records that replaced ones you already had', value: report.updatedExisting });
+  }
+  const filledLines: [string, number[]][] = [
+    ['No readable score — set to 5', report.filled.score],
+    ['Score outside 0–10 — capped', report.filled.scoreOutOfRange],
+    ['No owner — set to "Rothana Art"', report.filled.owner],
+    ['No comment — set to "No comment provided."', report.filled.comment],
+    ['No transaction type — set to "Delivery by Courier"', report.filled.transaction],
+  ];
+  filledLines.forEach(([label, rows]) => {
+    if (rows.length) lines.push({ label, value: `${rows.length} — ${listRows(rows)}`, warn: true });
+  });
+  if (report.sheetsIgnored.length) {
+    lines.push({ label: 'Other sheets not imported', value: report.sheetsIgnored.join(', '), warn: true });
+  }
+  lines.push({
+    label: 'Read back from this computer after saving',
+    value: report.verified
+      ? `${report.verifiedStored} of ${report.expectedStored} expected ✓`
+      : `${report.verifiedStored} of ${report.expectedStored} expected${report.missingAfterSave.length ? ` — missing: ${report.missingAfterSave.slice(0, 10).join(', ')}` : ''}`,
+    warn: !report.verified,
+  });
+
+  const accounted = report.blankRows + report.emptyRows.length + report.imported;
+  return (
+    <div id="upload-completeness-report" className={`mt-4 rounded-xl border p-4 text-xs ${report.verified ? 'border-emerald-200 bg-emerald-50/40' : 'border-rose-200 bg-rose-50/50'}`}>
+      <div className="flex items-center gap-2 mb-2">
+        <Database className="w-4 h-4 text-slate-600" />
+        <span className="font-black text-slate-800 uppercase tracking-wide">Completeness report — {report.fileName}</span>
+      </div>
+      <p className="text-slate-600 mb-3">
+        Every row is accounted for: {report.blankRows} blank + {report.emptyRows.length} skipped + {report.imported} imported = {accounted} of {report.rowsInSheet} rows.
+        {accounted !== report.rowsInSheet && <strong className="text-rose-700"> These don't add up — please check the file.</strong>}
+        {' '}Nothing was sent to any server; the data is stored only in this browser on this computer.
+      </p>
+      <table className="w-full">
+        <tbody>
+          {lines.map(l => (
+            <tr key={l.label} className="border-t border-slate-200/70 align-top">
+              <td className="py-1.5 pr-3 text-slate-600 w-1/2">{l.label}</td>
+              <td className={`py-1.5 font-semibold break-words ${l.warn ? 'text-amber-800' : 'text-slate-800'}`}>{l.value}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
