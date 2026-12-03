@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, lazy, Suspense } from 'react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { 
   FileSpreadsheet, MessageSquare, ShieldAlert, Shield, Award, Sparkles, 
@@ -8,30 +8,27 @@ import {
 import { VoCRecord, ActionOwner } from './types';
 import { sampleRecords } from './sampleData';
 import ExcelUploader from './components/ExcelUploader';
-import ExecutiveOverview from './components/ExecutiveOverview';
 import SurveyList from './components/SurveyList';
-import CustomerDetail from './components/CustomerDetail';
 import CompactSidebarList from './components/CompactSidebarList';
-import PowerBiMirror from './components/PowerBiMirror';
 import PhoneAuthLogin from './components/PhoneAuthLogin';
-import ColleagueManager from './components/ColleagueManager';
-import SuperadminPanel from './components/SuperadminPanel';
 import UserProfileModal from './components/UserProfileModal';
 import NotificationCenter, { CommentNotification } from './components/NotificationCenter';
-import { TextAnalyticsDashboard } from './components/TextAnalyticsDashboard';
 import { auth } from './utils/firebase';
-import {
-  ensureUserProfile,
-  fetchVoCRecords,
-  saveVoCRecord,
-  batchSaveVoCRecords,
-  appendVoCRecords,
-  seedUserSampleData,
-  findColleagueByPhoneNumber,
-  deleteVoCRecords,
-  clearLegacySharedStorage,
-  getUserNotificationsStorageKey
-} from './utils/firebaseSync';
+import ScreenLoading from './components/ScreenLoading';
+
+// Big screens are downloaded only when they are opened, so the first page
+// (login, list, upload) loads much faster.
+const ExecutiveOverview = lazy(() => import('./components/ExecutiveOverview'));
+const CustomerDetail = lazy(() => import('./components/CustomerDetail'));
+const PowerBiMirror = lazy(() => import('./components/PowerBiMirror'));
+const ColleagueManager = lazy(() => import('./components/ColleagueManager'));
+const SuperadminPanel = lazy(() => import('./components/SuperadminPanel'));
+const TextAnalyticsDashboard = lazy(() =>
+  import('./components/TextAnalyticsDashboard').then((m) => ({ default: m.TextAnalyticsDashboard }))
+);
+import { ensureUserProfile, findColleagueByPhoneNumber } from './services/accounts';
+import { fetchVoCRecords, saveVoCRecord, batchSaveVoCRecords, appendVoCRecords, seedUserSampleData, deleteVoCRecords } from './data/surveyStore';
+import { clearLegacySharedStorage, getUserNotificationsStorageKey } from './data/storageKeys';
 import { healRecordTimeline } from './utils/parser';
 import { exportMasterExcelWorkbook } from './utils/excelDatabase';
 
@@ -686,14 +683,14 @@ export default function App() {
   // If activeTab is 'analytics', render dedicated full-screen TextAnalyticsDashboard scoped to currentUser.id
   if (activeTab === 'analytics') {
     return (
-      <TextAnalyticsDashboard 
+      <Suspense fallback={<ScreenLoading />}><TextAnalyticsDashboard 
         userId={currentUser.id}
         vocRecords={records}
         onBackToVoC={() => {
           setActiveTab('dashboard');
           setSelectedRecordId(null);
         }} 
-      />
+      /></Suspense>
     );
   }
 
@@ -884,14 +881,14 @@ export default function App() {
           <div className="p-6 md:p-8 flex flex-col gap-6 max-w-6xl w-full mx-auto print:p-0">
             {selectedRecord ? (
               /* Presentation slide detail view */
-              <CustomerDetail 
+              <Suspense fallback={<ScreenLoading />}><CustomerDetail 
                 record={selectedRecord} 
                 onBack={() => setSelectedRecordId(null)} 
                 onUpdateRecord={handleUpdateRecord}
                 currentUser={currentUser}
                 onLogin={handleLogin}
                 onLogout={handleLogout}
-              />
+              /></Suspense>
             ) : activeTab === 'upload' ? (
               /* Dedicated Private User Bucket Upload Ingestion Page */
               <div className="space-y-6 animate-fade-in print:hidden">
@@ -1106,16 +1103,16 @@ export default function App() {
                   </div>
                 ) : (
                   <>
-                    <ExecutiveOverview 
+                    <Suspense fallback={<ScreenLoading />}><ExecutiveOverview 
                       records={filteredByTimelineAndChannel} 
                       allRecords={records} 
                       currentUser={currentUser} 
                       selectedTransactionFilter={transactionFilter !== 'All' ? transactionFilter : null}
                       onSelectTransactionFilter={(tx) => setTransactionFilter(tx || 'All')}
-                    />
+                    /></Suspense>
 
                     {/* Unified Interactive Power BI Mirror Component */}
-                    <PowerBiMirror 
+                    <Suspense fallback={<ScreenLoading />}><PowerBiMirror 
                       records={filteredByTimelineAndChannel} 
                       onSelectRecord={(r) => setSelectedRecordId(r.id)} 
                       onDeleteRecords={handleDeleteRecords}
@@ -1125,7 +1122,7 @@ export default function App() {
                       categoryFilter={categoryFilter}
                       setCategoryFilter={setCategoryFilter}
                       currentUser={currentUser}
-                    />
+                    /></Suspense>
                   </>
                 )}
               </div>
@@ -1135,17 +1132,17 @@ export default function App() {
 
       </div>
       {showSuperadminPanel && (
-        <SuperadminPanel 
+        <Suspense fallback={<ScreenLoading />}><SuperadminPanel 
           onClose={() => setShowSuperadminPanel(false)} 
           records={records} 
           currentUser={currentUser} 
           initialTab={superadminTab}
           onDeleteRecords={handleDeleteRecords}
           onResetToSampleData={handleResetToSampleData}
-        />
+        /></Suspense>
       )}
       {showColleagueManager && (
-        <ColleagueManager onClose={() => setShowColleagueManager(false)} />
+        <Suspense fallback={<ScreenLoading />}><ColleagueManager onClose={() => setShowColleagueManager(false)} /></Suspense>
       )}
       {showUserProfileModal && currentUser && (
         <UserProfileModal 

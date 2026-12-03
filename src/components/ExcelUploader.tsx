@@ -1,10 +1,10 @@
 import React, { useState, useRef } from 'react';
-import * as XLSX from 'xlsx';
+import type { WorkBook } from 'xlsx';
 import { Upload, FileSpreadsheet, AlertCircle, CheckCircle, HelpCircle, Download, Database, MessageSquare } from 'lucide-react';
 import { VoCRecord, ActionOwner, VoCComment, TimelineEvent } from '../types';
 import { parseActionDetails, inferStatus, getNPSCategory, classifyTopic, analyzeSentiment } from '../utils/parser';
 import { exportMasterExcelWorkbook } from '../utils/excelDatabase';
-import { fetchVoCRecords } from '../utils/firebaseSync';
+import { fetchVoCRecords } from '../data/surveyStore';
 
 /** Row-by-row account of what happened to an uploaded file. */
 interface UploadReport {
@@ -172,7 +172,9 @@ export default function ExcelUploader({ onRecordsLoaded, onAppendRecords, curren
     reader.onload = async (e) => {
       try {
         const data = e.target?.result;
-        let workbook: XLSX.WorkBook;
+        // The spreadsheet reader is large; it is downloaded only when a file is uploaded.
+        const XLSX = await import('xlsx');
+        let workbook: WorkBook;
 
         if (fileExtension === 'csv') {
           const text = new TextDecoder().decode(data as ArrayBuffer);

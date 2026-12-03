@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { VoCRecord, ActionOwner, TimelineEvent, VoCComment } from '../types';
 import { getSurveyUrl, getCleanSurveyId, getSurveyIdSuffix, healRecordTimeline, formatTargetDeadline, getFollowUpTag } from '../utils/parser';
-import { fetchColleagues } from '../utils/firebaseSync';
+import { fetchColleagues } from '../services/accounts';
 import { exportActionMatrixSlideToPowerPoint } from '../utils/pptxExport';
 import MetricCards from './MetricCards';
 import Timeline from './Timeline';

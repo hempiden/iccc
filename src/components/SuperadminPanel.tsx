@@ -7,7 +7,8 @@ import {
   Search, Eye, Trash2, Filter, FileText, List, MessageSquare, Calendar, User
 } from 'lucide-react';
 import { ActionOwner, VoCRecord } from '../types';
-import { fetchColleagues, saveColleague, fetchSystemLoginSettings, saveSystemLoginSettings, resetAllDataToSampleData } from '../utils/firebaseSync';
+import { fetchColleagues, saveColleague, fetchSystemLoginSettings, saveSystemLoginSettings } from '../services/accounts';
+import { resetAllDataToSampleData } from '../data/surveyStore';
 import { sampleRecords } from '../sampleData';
 import { exportMasterExcelWorkbook } from '../utils/excelDatabase';
 import { 

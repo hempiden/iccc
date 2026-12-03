@@ -1,4 +1,10 @@
-import pptxgen from 'pptxgenjs';
+import type pptxgen from 'pptxgenjs';
+
+/** pptxgenjs is large, so it is downloaded only when someone exports a deck. */
+async function newPresentation(): Promise<pptxgen> {
+  const { default: PptxGenJS } = await import('pptxgenjs');
+  return new PptxGenJS();
+}
 import { VoCRecord, ActionOwner } from '../types';
 import { ExportFilterContext } from './excelDatabase';
 import { getCleanSurveyId, formatTargetDeadline, getFollowUpTag } from './parser';
@@ -21,7 +27,7 @@ export async function exportActionMatrixSlideToPowerPoint(
   record: VoCRecord,
   currentUser?: ActionOwner | null
 ): Promise<void> {
-  const pres = new pptxgen();
+  const pres = await newPresentation();
   pres.layout = 'LAYOUT_WIDE';
   pres.title = `DHL VoC Case #${getCleanSurveyId(record.surveyId || record.id)} Action Matrix`;
   pres.subject = 'Voice of Customer Key Actions & Resolution';
@@ -1831,7 +1837,7 @@ export async function exportExecutiveSummarySlideToPowerPoint(
   }
 
   // Initialize PptxGenJS in 16:9 widescreen layout (13.333 x 7.5 inches)
-  const pres = new pptxgen();
+  const pres = await newPresentation();
   pres.layout = 'LAYOUT_WIDE';
   pres.title = 'VOICE: Journey NPS Over Time';
   pres.subject = 'VoC Executive Scorecard & Journey NPS Over Time';
@@ -2080,7 +2086,7 @@ export async function exportTransactionAnalyticsSlideToPowerPoint(
     return;
   }
 
-  const pres = new pptxgen();
+  const pres = await newPresentation();
   pres.layout = 'LAYOUT_WIDE';
   pres.title = 'DHL Voice of Customer - Transaction Analytics';
   pres.subject = 'VoC NPS & Distribution by Transaction';
@@ -2112,7 +2118,7 @@ export async function exportVoCToPowerPoint(
   }
 
   // Initialize PptxGenJS in 16:9 widescreen layout (13.33 x 7.5 inches)
-  const pres = new pptxgen();
+  const pres = await newPresentation();
   pres.layout = 'LAYOUT_WIDE';
   pres.title = 'DHL Voice of Customer (VoC) Executive Report';
   pres.subject = 'VoC Feedback Summary & Case Resolution Portfolio';

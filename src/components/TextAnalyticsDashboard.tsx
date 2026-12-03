@@ -58,15 +58,8 @@ import {
   syncTopicRecordsWithVoCLookup
 } from '../utils/vocDateLookup';
 import { exportTextAnalyticsToPowerPoint } from '../utils/textAnalyticsPptx';
-import {
-  fetchTopicRecords,
-  replaceTopicRecords,
-  fetchTopicHighlights,
-  saveTopicHighlights,
-  getUserTopicStorageKey,
-  getUserHighlightsStorageKey,
-  getUserDateFilterKey
-} from '../utils/firebaseSync';
+import { fetchTopicRecords, replaceTopicRecords, fetchTopicHighlights, saveTopicHighlights } from '../data/surveyStore';
+import { getUserTopicStorageKey, getUserHighlightsStorageKey, getUserDateFilterKey } from '../data/storageKeys';
 import * as XLSX from 'xlsx';
 
 interface TextAnalyticsDashboardProps {

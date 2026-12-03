@@ -33,7 +33,7 @@ export const FIRESTORE_SECURITY_TEST_CASES: SecurityRuleTestCase[] = [
   },
   {
     id: 'HP-2',
-    description: 'User A uploads a valid VoC record into own bucket /users/userA/voc_records/rec_1',
+    description: 'Survey data is local-only now: even a valid VoC record from its owner is refused in the cloud',
     actor: 'userA',
     operation: 'create',
     path: '/users/userA/voc_records/rec_1',
@@ -46,7 +46,7 @@ export const FIRESTORE_SECURITY_TEST_CASES: SecurityRuleTestCase[] = [
       owner: 'Alice Tan',
       status: 'New',
     },
-    expected: 'ALLOW',
+    expected: 'DENY',
   },
   {
     id: 'HP-3',
@@ -55,6 +55,22 @@ export const FIRESTORE_SECURITY_TEST_CASES: SecurityRuleTestCase[] = [
     operation: 'list',
     path: '/users/userA/voc_records',
     expected: 'ALLOW',
+  },
+  {
+    id: 'HP-4',
+    description: 'User A deletes own old cloud VoC record after it was moved to their computer',
+    actor: 'userA',
+    operation: 'delete',
+    path: '/users/userA/voc_records/rec_1',
+    expected: 'ALLOW',
+  },
+  {
+    id: 'DD-13',
+    description: 'Cross-tenant delete: User B tries to delete User A old cloud records',
+    actor: 'userB',
+    operation: 'delete',
+    path: '/users/userA/voc_records/rec_1',
+    expected: 'DENY',
   },
 
   // Dirty Dozen Attack Payloads (All MUST be DENIED)

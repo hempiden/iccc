@@ -428,7 +428,7 @@ export default function PowerBiMirror({
     setIsExporting(true);
     try {
       if (format === 'xlsx') {
-        exportFilteredExcelWorkbook(targetRecords, filterContext, currentUser);
+        await exportFilteredExcelWorkbook(targetRecords, filterContext, currentUser);
       } else if (format === 'csv') {
         exportFilteredCSV(targetRecords, filterContext);
       } else if (format === 'pptx_summary') {
