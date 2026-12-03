@@ -28,7 +28,8 @@ const TextAnalyticsDashboard = lazy(() =>
 );
 import { ensureUserProfile, findColleagueByPhoneNumber } from './services/accounts';
 import { fetchVoCRecords, saveVoCRecord, batchSaveVoCRecords, appendVoCRecords, seedUserSampleData, deleteVoCRecords } from './data/surveyStore';
-import { clearLegacySharedStorage, getUserNotificationsStorageKey } from './data/storageKeys';
+import { clearLegacySharedStorage, getUserNotificationsStorageKey, getUserDashboardDatesKey } from './data/storageKeys';
+import { DateWindow, readDateWindow, resolveDateWindow } from './data/caseWork';
 import { healRecordTimeline } from './utils/parser';
 import { exportMasterExcelWorkbook } from './utils/excelDatabase';
 
@@ -344,19 +345,36 @@ export default function App() {
   const safeMax = maxTime === minTime ? minTime + 86400000 : maxTime;
 
   // Active Slider Ranges
-  const [sliderStart, setSliderStart] = useState<number>(safeMin);
-  const [sliderEnd, setSliderEnd] = useState<number>(safeMax);
+  // Date window, remembered per user on this computer. An end left at the
+  // edge of the data stays open, so new uploads are included automatically.
+  const datesKey = currentUser?.id ? getUserDashboardDatesKey(currentUser.id) : null;
+  const [savedDates, setSavedDates] = useState<DateWindow>({ start: null, end: null });
+  React.useEffect(() => {
+    let raw: string | null = null;
+    try { raw = datesKey ? localStorage.getItem(datesKey) : null; } catch { raw = null; }
+    setSavedDates(readDateWindow(raw));
+  }, [datesKey]);
+  const { start: sliderStart, end: sliderEnd } = resolveDateWindow(savedDates, safeMin, safeMax);
+  const saveDates = (change: Partial<DateWindow>) => {
+    setSavedDates(prev => {
+      const next = { ...prev, ...change };
+      if (datesKey) {
+        try {
+          if (next.start === null && next.end === null) localStorage.removeItem(datesKey);
+          else localStorage.setItem(datesKey, JSON.stringify(next));
+        } catch { /* storage blocked: the filter still works for this visit */ }
+      }
+      return next;
+    });
+  };
+  const setSliderStart = (val: number) => saveDates({ start: val <= safeMin ? null : val });
+  const setSliderEnd = (val: number) => saveDates({ end: val >= safeMax ? null : val });
   const [statusFilter, setStatusFilter] = useState<'All' | 'New' | 'In Progress' | 'Completed'>('All');
   const [channelFilter, setChannelFilter] = useState<string>('All');
   const [transactionFilter, setTransactionFilter] = useState<string>('All');
   const [presentationMode, setPresentationMode] = useState<boolean>(false);
   const [categoryFilter, setCategoryFilter] = useState<'All' | 'Promoter' | 'Passive' | 'Detractor'>('All');
 
-  // Reset sliders when raw data bounds change (like uploading a new Excel sheet)
-  React.useEffect(() => {
-    setSliderStart(safeMin);
-    setSliderEnd(safeMax);
-  }, [safeMin, safeMax]);
 
   // Extract unique Response Feedback Channels dynamically
   const uniqueChannels = React.useMemo(() => {

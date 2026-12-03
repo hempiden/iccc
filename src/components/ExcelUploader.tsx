@@ -2,7 +2,8 @@ import React, { useState, useRef } from 'react';
 import type { WorkBook } from 'xlsx';
 import { Upload, FileSpreadsheet, AlertCircle, CheckCircle, HelpCircle, Download, Database, MessageSquare } from 'lucide-react';
 import { VoCRecord, ActionOwner, VoCComment, TimelineEvent } from '../types';
-import { parseActionDetails, inferStatus, getNPSCategory, classifyTopic, analyzeSentiment } from '../utils/parser';
+import { parseActionDetails, inferStatus, getNPSCategory, classifyTopic, analyzeSentiment, formatTargetDeadline } from '../utils/parser';
+import { mergeUploadedRecord, normaliseStatus } from '../data/caseWork';
 import { exportMasterExcelWorkbook } from '../utils/excelDatabase';
 import { fetchVoCRecords } from '../data/surveyStore';
 
@@ -453,16 +454,8 @@ export default function ExcelUploader({ onRecordsLoaded, onAppendRecords, curren
           }
 
           // Status normalization
-          let statusVal: 'New' | 'In Progress' | 'Completed' = 'New';
-          if (caseStatusVal) {
-            const s = String(caseStatusVal).trim();
-            if (s === 'Completed' || s === 'Closed') statusVal = 'Completed';
-            else if (s === 'In Progress' || s === 'Pending') statusVal = 'In Progress';
-            else if (s === 'New') statusVal = 'New';
-            else statusVal = inferStatus(timeline, actionDetailsRaw);
-          } else {
-            statusVal = inferStatus(timeline, actionDetailsRaw);
-          }
+          const statusVal: 'New' | 'In Progress' | 'Completed' =
+            normaliseStatus(caseStatusVal) ?? inferStatus(timeline, actionDetailsRaw);
           
           let sentiment: 'POSITIVE' | 'NEGATIVE' | 'NEUTRAL' | 'NO_OPINION' = 'NO_OPINION';
           if (sentimentVal) {
@@ -489,7 +482,13 @@ export default function ExcelUploader({ onRecordsLoaded, onAppendRecords, curren
             status: statusVal,
             interaction,
             followUpComments,
-            deadline: deadlineVal ? String(deadlineVal).trim() : undefined,
+            deadline: deadlineVal
+              ? String(deadlineVal).trim()
+              : (() => {
+                  // No deadline in the file: fix it once now (response date + 2 days)
+                  const d = formatTargetDeadline(parseExcelDate(responseDateVal) || parseExcelDate(creationDateVal));
+                  return d === 'N/A' ? undefined : d;
+                })(),
             // Extended Mapped columns:
             journeyName: journeyNameVal ? String(journeyNameVal).trim() : undefined,
             momentOfTruthName: momentOfTruthNameVal ? String(momentOfTruthNameVal).trim() : undefined,
@@ -539,7 +538,10 @@ export default function ExcelUploader({ onRecordsLoaded, onAppendRecords, curren
             : `Replacing your data with ${uniqueIds.length} records on this computer...`
         });
         if (uploadMode === 'append') {
-          await onAppendRecords(parsedRecords);
+          // Re-uploading the survey export must never undo the team's case work
+          const isWorkspaceBackup = rawJson.some((row: any) => findValueByHeader(row, ['Case Status']) !== undefined);
+          const existingById = new Map(allRecords.map(r => [r.id, r]));
+          await onAppendRecords(parsedRecords.map(r => mergeUploadedRecord(existingById.get(r.id), r, isWorkspaceBackup)));
         } else {
           await onRecordsLoaded(parsedRecords);
         }

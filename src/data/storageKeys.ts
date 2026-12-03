@@ -30,6 +30,10 @@ export function getUserDateFilterKey(userId: string, bound: 'start' | 'end'): st
   return `dhl_voc_bucket_${sanitizeFirestoreId(userId, 'user')}_ta_${bound}_date`;
 }
 
+export function getUserDashboardDatesKey(userId: string): string {
+  return `dhl_voc_bucket_${sanitizeFirestoreId(userId, 'user')}_dashboard_dates`;
+}
+
 export function getUserNotificationsStorageKey(userId: string): string {
   return `dhl_voc_bucket_${sanitizeFirestoreId(userId, 'user')}_read_notifications`;
 }
