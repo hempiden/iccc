@@ -707,6 +707,10 @@ export default function App() {
         onBackToVoC={() => {
           setActiveTab('dashboard');
           setSelectedRecordId(null);
+        }}
+        onOpenUpload={() => {
+          setActiveTab('upload');
+          setSelectedRecordId(null);
         }} 
       /></Suspense>
     );

@@ -237,7 +237,7 @@ export function syncTopicRecordsWithVoCLookup(
 
   const updatedRecords = topicRecords.map((r, idx) => {
     // 1. Check VoC Survey Records lookup
-    const vocDate = lookupInteractiveDateBySurveyId(r.surveyId, vocMap);
+    const vocDate = lookupInteractiveDateBySurveyId(String(r.surveyId ?? '').trim().replace(/\.0+$/, ''), vocMap);
 
     let effectiveDate = '';
     if (vocDate) {
@@ -250,9 +250,7 @@ export function syncTopicRecordsWithVoCLookup(
       }
     }
 
-    if (!effectiveDate) {
-      effectiveDate = deriveRealisticDateFromSurveyId(r.surveyId, idx, topicRecords.length);
-    }
+    // No matching survey and no date in the file: leave it undated (never guess)
 
     return {
       ...r,

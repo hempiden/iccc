@@ -66,9 +66,11 @@ interface TextAnalyticsDashboardProps {
   userId: string;
   vocRecords?: VoCRecord[];
   onBackToVoC?: () => void;
+  /** Opens the shared Upload Center (both survey files are uploaded there). */
+  onOpenUpload?: () => void;
 }
 
-export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ userId, vocRecords, onBackToVoC }) => {
+export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ userId, vocRecords, onBackToVoC, onOpenUpload }) => {
   const topicStorageKey = getUserTopicStorageKey(userId);
   const highlightsStorageKey = getUserHighlightsStorageKey(userId);
   const startDateStorageKey = getUserDateFilterKey(userId, 'start');
@@ -257,14 +259,17 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
 
   // Filter records by date range
   const filteredRecords = useMemo(() => {
+    // Phrases with no known date (their survey isn't in the case data) count only
+    // when the window covers every dated phrase.
+    const coversAll = (!startDate || startDate <= minDate) && (!endDate || endDate >= maxDate);
     return records.filter(r => {
-      if (!r.responseDate) return false;
+      if (!r.responseDate) return coversAll;
       const d = r.responseDate.substring(0, 10);
       if (startDate && d < startDate) return false;
       if (endDate && d > endDate) return false;
       return true;
     });
-  }, [records, startDate, endDate]);
+  }, [records, startDate, endDate, minDate, maxDate]);
 
   const isAllTime = filteredRecords.length === records.length && (
     (!startDate || startDate <= minDate) && (!endDate || endDate >= maxDate)
@@ -1169,17 +1174,15 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
             3. ICCC+ Executive Slide (Screenshot 3)
           </button>
 
-          <button
-            onClick={() => setActiveTab('upload')}
-            className={`px-4 py-2.5 text-xs font-bold border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${
-              activeTab === 'upload'
-                ? 'border-amber-400 text-amber-300 bg-slate-800/60'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <Upload className="w-4 h-4" />
-            4. Data Ingestion & CSV Update ({records.length})
-          </button>
+          {onOpenUpload && (
+            <button
+              onClick={onOpenUpload}
+              className="px-4 py-2.5 text-xs font-bold border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <Upload className="w-4 h-4" aria-hidden />
+              Upload in Upload Center ({records.length.toLocaleString()} phrases)
+            </button>
+          )}
         </div>
       </header>
 
@@ -1193,17 +1196,17 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
             <div className="space-y-1 max-w-lg mx-auto">
               <h3 className="text-lg font-black text-slate-900">Your Private Text Analytics Bucket is Empty</h3>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Every signed-in account has its own isolated Text Analytics bucket. Upload your own Medallia / CSV sentiment export to analyze it privately, or load the sample dataset into your bucket.
+                Every signed-in account has its own isolated Text Analytics bucket. Upload the topic export (Survey ID, Phrase, Topic/Theme, Sentiment) in the Upload Center. It links to your cases by Survey ID.
               </p>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
               <button
                 type="button"
-                onClick={() => setActiveTab('upload')}
+                onClick={() => (onOpenUpload ? onOpenUpload() : setActiveTab('upload'))}
                 className="px-4 py-2.5 bg-amber-400 hover:bg-amber-500 text-slate-950 text-xs font-black uppercase tracking-wider rounded-xl flex items-center gap-2 transition-all shadow-xs cursor-pointer"
               >
                 <Upload className="w-4 h-4" />
-                <span>Upload My CSV / Excel</span>
+                <span>Upload the topic file</span>
               </button>
               <button
                 type="button"

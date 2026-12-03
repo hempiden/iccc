@@ -861,7 +861,7 @@ export default function PowerBiMirror({
                         <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-[10px] font-semibold text-slate-500">
                           <div className="flex items-center gap-2">
                             <span className="text-slate-400 uppercase text-[8px]">PIC Owner:</span>
-                            <span className="text-slate-800 bg-slate-100 px-2 py-0.5 rounded font-bold">{r.owner || 'Rothana Art'}</span>
+                            <span className="text-slate-800 bg-slate-100 px-2 py-0.5 rounded font-bold">{r.owner || 'Unassigned'}</span>
                           </div>
                           <div className="flex items-center gap-2">
                             <span className="text-slate-400 uppercase text-[8px]">Deadline:</span>
