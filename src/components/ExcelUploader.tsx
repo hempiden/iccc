@@ -5,7 +5,8 @@ import { VoCRecord, ActionOwner, VoCComment, TimelineEvent } from '../types';
 import { parseActionDetails, inferStatus, getNPSCategory, classifyTopic, analyzeSentiment, formatTargetDeadline } from '../utils/parser';
 import { mergeUploadedRecord, normaliseStatus } from '../data/caseWork';
 import { exportMasterExcelWorkbook } from '../utils/excelDatabase';
-import { fetchVoCRecords } from '../data/surveyStore';
+import { fetchVoCRecords, fetchTopicRecords, replaceTopicRecords } from '../data/surveyStore';
+import { isTopicFile, topicRowsToRecords, mergeTopicRecords, countLinked } from '../data/topicImport';
 
 /** Row-by-row account of what happened to an uploaded file. */
 interface UploadReport {
@@ -309,6 +310,33 @@ export default function ExcelUploader({ onRecordsLoaded, onAppendRecords, curren
 
         if (rawJson.length === 0) {
           setStatus({ type: 'error', message: 'The uploaded file appears to be empty or has no recognizable header row.' });
+          return;
+        }
+
+        // Topic export (one row per phrase): store it for Text Analytics, linked to cases by Survey ID
+        const headerCells = (sheetRows[headerRowIdx] || []).map((c: any) => String(c ?? ''));
+        if (isTopicFile(headerCells)) {
+          if (!currentUser?.id) {
+            setStatus({ type: 'error', message: 'Sign in before uploading so the topics are saved to your workspace.' });
+            return;
+          }
+          const { records: phrases, skipped } = topicRowsToRecords(rawJson as Record<string, unknown>[]);
+          if (phrases.length === 0) {
+            setStatus({ type: 'error', message: 'No topic rows could be read. Each row needs a Survey ID, Phrase, Topic/Theme and score.' });
+            return;
+          }
+          const existingTopics = uploadMode === 'append' ? await fetchTopicRecords(currentUser.id) : [];
+          const saved = await replaceTopicRecords(currentUser.id, mergeTopicRecords(existingTopics, phrases));
+          const { surveys, linked } = countLinked(phrases, allRecords);
+          setStatus({
+            type: 'success',
+            message:
+              `Topic file saved: ${phrases.length} phrases from ${surveys} surveys` +
+              `${skipped ? ` (${skipped} incomplete rows skipped)` : ''}. ` +
+              `${linked} of ${surveys} surveys match a case here` +
+              `${surveys - linked ? `; the other ${surveys - linked} appear only in Text Analytics` : ''}. ` +
+              `${saved.length} phrases in your workspace now.`,
+          });
           return;
         }
 
@@ -719,6 +747,10 @@ export default function ExcelUploader({ onRecordsLoaded, onAppendRecords, curren
           </p>
           <p className="text-xs text-gray-400 mt-1">
             or click to browse local files (.xlsx, .xls, .csv)
+          </p>
+          <p className="text-xs text-gray-500 mt-3 max-w-md mx-auto">
+            Takes either download: the survey export (cases) or the topic export (phrases for Text Analytics).
+            The file type is recognised from its columns, and the two are linked by Survey ID.
           </p>
         </div>
 
