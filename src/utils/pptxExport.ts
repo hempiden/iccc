@@ -1,7 +1,14 @@
-import pptxgen from 'pptxgenjs';
+import type pptxgen from 'pptxgenjs';
+
+/** pptxgenjs is large, so it is downloaded only when someone exports a deck. */
+async function newPresentation(): Promise<pptxgen> {
+  const { default: PptxGenJS } = await import('pptxgenjs');
+  return new PptxGenJS();
+}
 import { VoCRecord, ActionOwner } from '../types';
 import { ExportFilterContext } from './excelDatabase';
 import { getCleanSurveyId, formatTargetDeadline, getFollowUpTag } from './parser';
+import { transactionStats, formatNps, formatPeriod, dataPeriod, LOW_SAMPLE } from '../data/metrics';
 
 // DHL Brand & UI Palette Constants
 const DHL_YELLOW = 'FFCC00';
@@ -21,7 +28,7 @@ export async function exportActionMatrixSlideToPowerPoint(
   record: VoCRecord,
   currentUser?: ActionOwner | null
 ): Promise<void> {
-  const pres = new pptxgen();
+  const pres = await newPresentation();
   pres.layout = 'LAYOUT_WIDE';
   pres.title = `DHL VoC Case #${getCleanSurveyId(record.surveyId || record.id)} Action Matrix`;
   pres.subject = 'Voice of Customer Key Actions & Resolution';
@@ -715,41 +722,13 @@ export function addExecutiveSummarySlide(
       })
     : records;
 
+  // Last year = real records only. Never invent a comparison.
   const lyAllRecords: VoCRecord[] = hasActualPreviousYear
     ? records.filter(r => {
         const d = parseSafePptDate(r.responseDate || r.creationDate);
         return d !== null && d.getFullYear() === currentYear - 1;
       })
-    : cyAllRecords
-        .map((r, idx): VoCRecord | null => {
-          if (idx % 7 === 0) return null;
-          const origDate = parseSafePptDate(r.responseDate || r.creationDate);
-          if (!origDate) return null;
-          const lyDate = new Date(origDate);
-          lyDate.setFullYear(currentYear - 1);
-
-          let lyLikelihood = r.likelihood;
-          if (idx % 4 === 0) lyLikelihood = Math.min(10, r.likelihood + 1);
-          else if (idx % 4 === 1) lyLikelihood = Math.max(0, r.likelihood - 2);
-
-          let lyCategory: 'Promoter' | 'Passive' | 'Detractor' = 'Passive';
-          if (lyLikelihood >= 9) lyCategory = 'Promoter';
-          else if (lyLikelihood <= 6) lyCategory = 'Detractor';
-
-          const yyyy = lyDate.getFullYear();
-          const mm = String(lyDate.getMonth() + 1).padStart(2, '0');
-          const dd = String(lyDate.getDate()).padStart(2, '0');
-          const formattedDate = `${yyyy}-${mm}-${dd}`;
-
-          return {
-            ...r,
-            likelihood: lyLikelihood,
-            category: lyCategory,
-            responseDate: formattedDate,
-            creationDate: formattedDate,
-          };
-        })
-        .filter((r): r is VoCRecord => r !== null);
+    : [];
 
   const ytdRecords = records.filter(r => {
     const d = parseSafePptDate(r.responseDate || r.creationDate);
@@ -774,13 +753,14 @@ export function addExecutiveSummarySlide(
 
   const ytdCount = ytdRecords.length;
   const mtdCount = mtdRecords.length;
-  const ytdCountDiff = ytdLyRecords.length > 0 ? Math.round(((ytdCount - ytdLyRecords.length) / ytdLyRecords.length) * 100) : 12;
-  const mtdCountDiff = mtdLyRecords.length > 0 ? Math.round(((mtdCount - mtdLyRecords.length) / mtdLyRecords.length) * 100) : 8;
+  const ytdCountDiff: number | null = ytdLyRecords.length > 0 ? Math.round(((ytdCount - ytdLyRecords.length) / ytdLyRecords.length) * 100) : null;
+  const mtdCountDiff: number | null = mtdLyRecords.length > 0 ? Math.round(((mtdCount - mtdLyRecords.length) / mtdLyRecords.length) * 100) : null;
 
   const ytdNps = calcListNps(ytdRecords);
-  const ytdNpsDiff = round1(ytdNps - calcListNps(ytdLyRecords));
+  const ytdNpsDiff: number | null = ytdLyRecords.length > 0 && ytdRecords.length > 0 ? round1(ytdNps - calcListNps(ytdLyRecords)) : null;
   const mtdNps = calcListNps(mtdRecords);
-  const mtdNpsDiff = round1(mtdNps - calcListNps(mtdLyRecords));
+  const mtdNpsDiff: number | null = mtdLyRecords.length > 0 && mtdRecords.length > 0 ? round1(mtdNps - calcListNps(mtdLyRecords)) : null;
+  const diffText = (v: number | null, unit: string) => (v === null ? 'No LY data' : `${v >= 0 ? '+' : ''}${unit === '%' ? v : v.toFixed(1)}${unit === '%' ? '%' : ' pts'}`);
 
   // 3. Trend Periods Calculation (Monthly / Weekly / Daily)
   interface PptPeriodStat {
@@ -1043,29 +1023,29 @@ export function addExecutiveSummarySlide(
       label: 'YTD SURVEY VOLUME',
       value: `${ytdCount}`,
       subLabel: 'VS LAST YEAR YTD',
-      diffText: `${ytdCountDiff >= 0 ? '+' : ''}${ytdCountDiff}%`,
-      isPositive: ytdCountDiff >= 0
+      diffText: diffText(ytdCountDiff, '%'),
+      isPositive: ytdCountDiff === null ? null : ytdCountDiff >= 0
     },
     {
       label: 'MTD SURVEY VOLUME',
       value: `${mtdCount}`,
       subLabel: 'VS LAST YEAR MTD',
-      diffText: `${mtdCountDiff >= 0 ? '+' : ''}${mtdCountDiff}%`,
-      isPositive: mtdCountDiff >= 0
+      diffText: diffText(mtdCountDiff, '%'),
+      isPositive: mtdCountDiff === null ? null : mtdCountDiff >= 0
     },
     {
       label: 'YTD NPS SCORE',
       value: `${ytdNps > 0 ? `+${ytdNps.toFixed(1)}` : ytdNps.toFixed(1)}`,
       subLabel: 'VS LAST YEAR YTD',
-      diffText: `${ytdNpsDiff >= 0 ? '+' : ''}${ytdNpsDiff.toFixed(1)} pts`,
-      isPositive: ytdNpsDiff >= 0
+      diffText: diffText(ytdNpsDiff, 'pts'),
+      isPositive: ytdNpsDiff === null ? null : ytdNpsDiff >= 0
     },
     {
       label: 'MTD NPS SCORE',
       value: `${mtdNps > 0 ? `+${mtdNps.toFixed(1)}` : mtdNps.toFixed(1)}`,
       subLabel: 'VS LAST YEAR MTD',
-      diffText: `${mtdNpsDiff >= 0 ? '+' : ''}${mtdNpsDiff.toFixed(1)} pts`,
-      isPositive: mtdNpsDiff >= 0
+      diffText: diffText(mtdNpsDiff, 'pts'),
+      isPositive: mtdNpsDiff === null ? null : mtdNpsDiff >= 0
     }
   ];
 
@@ -1132,8 +1112,8 @@ export function addExecutiveSummarySlide(
       w: badgeW,
       h: 0.20,
       rectRadius: 0.04,
-      fill: { color: card.isPositive ? 'ECFDF5' : 'FFF1F2' },
-      line: { color: card.isPositive ? 'ECFDF5' : 'FFF1F2' }
+      fill: { color: card.isPositive === null ? 'F1F5F9' : card.isPositive ? 'ECFDF5' : 'FFF1F2' },
+      line: { color: card.isPositive === null ? 'F1F5F9' : card.isPositive ? 'ECFDF5' : 'FFF1F2' }
     });
 
     slide.addText(card.diffText, {
@@ -1145,7 +1125,7 @@ export function addExecutiveSummarySlide(
       fontSize: 7.5,
       bold: true,
       align: 'center',
-      color: card.isPositive ? '059669' : 'E11D48',
+      color: card.isPositive === null ? '64748B' : card.isPositive ? '059669' : 'E11D48',
       fontFace: 'Arial'
     });
   });
@@ -1831,11 +1811,11 @@ export async function exportExecutiveSummarySlideToPowerPoint(
   }
 
   // Initialize PptxGenJS in 16:9 widescreen layout (13.333 x 7.5 inches)
-  const pres = new pptxgen();
+  const pres = await newPresentation();
   pres.layout = 'LAYOUT_WIDE';
   pres.title = 'VOICE: Journey NPS Over Time';
   pres.subject = 'VoC Executive Scorecard & Journey NPS Over Time';
-  pres.author = currentUser?.fullName || 'Hempiden';
+  pres.author = currentUser?.fullName || 'ICCC dashboard';
   pres.company = 'DHL Express';
 
   addExecutiveSummarySlide(pres, records, filterContext, currentUser, false, options);
@@ -1860,18 +1840,13 @@ export function addTransactionAnalyticsSlide(
   const slide = pres.addSlide();
   slide.background = { color: SLATE_LIGHT };
 
-  const standardTransactions = [
-    { name: 'Pickup by Courier', color: '10b981', defaultScore: 45, defaultCount: 11 },
-    { name: 'Pickup Exception', color: '3730a3', defaultScore: 33, defaultCount: 3 },
-    { name: 'Drop-off at Service Point', color: '0ea5e9', defaultScore: 12, defaultCount: 8 },
-    { name: 'Self-Collection at Service Point', color: 'dc2626', defaultScore: 50, defaultCount: 2 },
-    { name: 'Delivery by Courier', color: 'c084fc', defaultScore: 85, defaultCount: 139 },
-    { name: 'Delivery Exception', color: '15803d', defaultScore: 100, defaultCount: 2 },
-    { name: 'Delivery Notification', color: 'd97706', defaultScore: 68, defaultCount: 22 },
-    { name: 'Delivery Change by Employee', color: '2563eb', defaultScore: 100, defaultCount: 1 },
-    { name: 'Duties and Taxes Payment to Employee', color: 'db2777', defaultScore: 45, defaultCount: 62 },
-    { name: 'Delivery Management via Self-Service', color: '0d9488', defaultScore: 50, defaultCount: 4 },
-  ];
+  // Real figures only: transactions with no responses say so instead of showing a number.
+  const standardTransactions = transactionStats(records).map(t => ({
+    name: t.name,
+    count: t.n,
+    nps: t.nps,
+    color: '334155',
+  }));
 
   // 1. Top Header Banner
   slide.addShape(pres.ShapeType.rect, {
@@ -1914,7 +1889,7 @@ export function addTransactionAnalyticsSlide(
     fontFace: 'Arial'
   });
 
-  slide.addText(`Exported: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} | By: ${currentUser?.fullName || 'Hempiden'}`, {
+  slide.addText(`Exported: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} | By: ${currentUser?.fullName || 'ICCC dashboard'}`, {
     x: 8.5,
     y: 0.25,
     w: 4.3,
@@ -1952,7 +1927,7 @@ export function addTransactionAnalyticsSlide(
     fontFace: 'Arial'
   });
 
-  slide.addText('Time Period: Current Year | Reporting Date: Responsedate | Calculation: NPS, and Average', {
+  slide.addText(`${formatPeriod(dataPeriod(records))} · ${records.length} responses · NPS = % promoters − % detractors`, {
     x: leftX + 0.3,
     y: leftY + 0.5,
     w: 7.4,
@@ -1967,19 +1942,19 @@ export function addTransactionAnalyticsSlide(
     [
       { text: 'Transaction Name', options: { bold: true, fill: { color: 'F1F5F9' }, color: SLATE_DARK, fontSize: 9 } },
       { text: 'Cases', options: { bold: true, fill: { color: 'F1F5F9' }, color: SLATE_DARK, align: 'center', fontSize: 9 } },
-      { text: 'Avg Score / 100', options: { bold: true, fill: { color: 'F1F5F9' }, color: SLATE_DARK, align: 'center', fontSize: 9 } },
+      { text: 'NPS', options: { bold: true, fill: { color: 'F1F5F9' }, color: SLATE_DARK, align: 'center', fontSize: 9 } },
       { text: 'Performance Rating', options: { bold: true, fill: { color: 'F1F5F9' }, color: SLATE_DARK, align: 'center', fontSize: 9 } }
     ]
   ];
 
   standardTransactions.forEach(st => {
-    const rating = st.defaultScore >= 70 ? 'Excellent' : st.defaultScore >= 50 ? 'Good' : 'Needs Focus';
-    const ratingColor = st.defaultScore >= 70 ? '059669' : st.defaultScore >= 50 ? 'D97706' : 'DC2626';
+    const rating = st.nps === null ? 'No responses' : st.count < LOW_SAMPLE ? 'Low sample' : st.nps >= 70 ? 'Excellent' : st.nps >= 50 ? 'Good' : 'Needs focus';
+    const ratingColor = st.nps === null || st.count < LOW_SAMPLE ? '64748B' : st.nps >= 70 ? '059669' : st.nps >= 50 ? 'D97706' : 'DC2626';
 
     tableRows.push([
       { text: st.name, options: { fontSize: 8.5, color: SLATE_DARK, bold: true } },
-      { text: `${st.defaultCount}`, options: { fontSize: 8.5, color: SLATE_GRAY, align: 'center' } },
-      { text: `${st.defaultScore}`, options: { fontSize: 8.5, color: SLATE_DARK, bold: true, align: 'center' } },
+      { text: `${st.count}`, options: { fontSize: 8.5, color: SLATE_GRAY, align: 'center' } },
+      { text: formatNps(st.nps), options: { fontSize: 8.5, color: SLATE_DARK, bold: true, align: 'center' } },
       { text: rating, options: { fontSize: 8.5, color: ratingColor, bold: true, align: 'center' } }
     ]);
   });
@@ -2053,7 +2028,7 @@ export function addTransactionAnalyticsSlide(
       fontFace: 'Arial'
     });
 
-    slide.addText(`${st.defaultCount}`, {
+    slide.addText(`${st.count}`, {
       x: rightX + 3.1,
       y: itemY + 0.05,
       w: 0.65,
@@ -2080,11 +2055,11 @@ export async function exportTransactionAnalyticsSlideToPowerPoint(
     return;
   }
 
-  const pres = new pptxgen();
+  const pres = await newPresentation();
   pres.layout = 'LAYOUT_WIDE';
   pres.title = 'DHL Voice of Customer - Transaction Analytics';
   pres.subject = 'VoC NPS & Distribution by Transaction';
-  pres.author = currentUser?.fullName || 'Hempiden';
+  pres.author = currentUser?.fullName || 'ICCC dashboard';
   pres.company = 'DHL Express';
 
   addTransactionAnalyticsSlide(pres, records, filterContext, currentUser);
@@ -2112,7 +2087,7 @@ export async function exportVoCToPowerPoint(
   }
 
   // Initialize PptxGenJS in 16:9 widescreen layout (13.33 x 7.5 inches)
-  const pres = new pptxgen();
+  const pres = await newPresentation();
   pres.layout = 'LAYOUT_WIDE';
   pres.title = 'DHL Voice of Customer (VoC) Executive Report';
   pres.subject = 'VoC Feedback Summary & Case Resolution Portfolio';

@@ -1,4 +1,10 @@
-import pptxgen from 'pptxgenjs';
+import type pptxgen from 'pptxgenjs';
+
+/** pptxgenjs is large, so it is downloaded only when someone exports a deck. */
+async function newPresentation(): Promise<pptxgen> {
+  const { default: PptxGenJS } = await import('pptxgenjs');
+  return new PptxGenJS();
+}
 import { TopicAnalyticsItem, TopicHighlightSummary } from '../types';
 
 // DHL Colors & Executive Palette
@@ -34,7 +40,7 @@ export async function exportTextAnalyticsToPowerPoint(
   selectedSlideOption: 'all' | 'top_bottom' | 'summary' | 'iccc' = 'all',
   dateRangeText: string = '06/01/26 to 07/31/26'
 ): Promise<void> {
-  const pres = new pptxgen();
+  const pres = await newPresentation();
   pres.layout = 'LAYOUT_WIDE'; // 16:9 widescreen layout (13.33 x 7.5 inches)
   pres.title = 'DHL VoC Text Analytics & Topic Impact Report';
   pres.subject = 'Voice of Customer AI Text Analytics';

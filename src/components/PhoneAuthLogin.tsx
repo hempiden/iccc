@@ -11,7 +11,8 @@ import {
 } from 'lucide-react';
 import { ActionOwner } from '../types';
 import { auth, googleProvider } from '../utils/firebase';
-import { ensureUserProfile, clearLegacySharedStorage } from '../utils/firebaseSync';
+import { ensureUserProfile } from '../services/accounts';
+import { clearLegacySharedStorage } from '../data/storageKeys';
 
 interface PhoneAuthLoginProps {
   onLoginSuccess: (user: ActionOwner, firebaseUser: FirebaseUser | null) => void;

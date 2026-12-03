@@ -1,10 +1,14 @@
-import * as XLSX from 'xlsx';
+import type { WorkBook } from 'xlsx';
+
+type XlsxModule = typeof import('xlsx');
+/** The spreadsheet library is large, so it is downloaded only when someone exports. */
+const loadXlsx = (): Promise<XlsxModule> => import('xlsx');
 import { VoCRecord, VoCComment, TimelineEvent, ActionOwner } from '../types';
 
 /**
  * Helper to trigger browser download of a generated XLSX blob.
  */
-function downloadWorkbook(workbook: XLSX.WorkBook, fileName: string) {
+function downloadWorkbook(XLSX: XlsxModule, workbook: WorkBook, fileName: string) {
   const wbout = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
   const blob = new Blob([wbout], { type: 'application/octet-stream' });
   const url = URL.createObjectURL(blob);
@@ -81,11 +85,12 @@ function mapRecordToRow(r: VoCRecord) {
  * Exports filtered VoC database records into a structured, multi-sheet Excel file (.xlsx)
  * with dedicated filter metadata sheet.
  */
-export function exportFilteredExcelWorkbook(
+export async function exportFilteredExcelWorkbook(
   records: VoCRecord[], 
   filterContext?: ExportFilterContext,
   currentUser?: ActionOwner | null
-): void {
+): Promise<void> {
+  const XLSX = await loadXlsx();
   const workbook = XLSX.utils.book_new();
 
   // SHEET 1: Filtered Master VoC Records
@@ -186,7 +191,7 @@ export function exportFilteredExcelWorkbook(
   const countTag = `_${records.length}Records`;
   const fileName = `DHL_VoC_Filtered${catTag}${countTag}_${dateSuffix}.xlsx`;
 
-  downloadWorkbook(workbook, fileName);
+  downloadWorkbook(XLSX, workbook, fileName);
 }
 
 /**
@@ -232,7 +237,8 @@ export function exportFilteredCSV(records: VoCRecord[], filterContext?: ExportFi
  * Exports the entire VoC database into a structured, multi-sheet SharePoint-compliant Excel file.
  * Preserves all updated statuses, summaries, notes, comments, and timelines.
  */
-export function exportMasterExcelWorkbook(records: VoCRecord[], currentUser?: ActionOwner | null): void {
+export async function exportMasterExcelWorkbook(records: VoCRecord[], currentUser?: ActionOwner | null): Promise<void> {
+  const XLSX = await loadXlsx();
   const workbook = XLSX.utils.book_new();
 
   // SHEET 1: Master VoC Records (Using consistent mapRecordToRow)
@@ -326,5 +332,5 @@ export function exportMasterExcelWorkbook(records: VoCRecord[], currentUser?: Ac
 
   // Trigger Download
   const dateSuffix = new Date().toISOString().split('T')[0];
-  downloadWorkbook(workbook, `DHL_Voice_Of_Customer_Master_${dateSuffix}.xlsx`);
+  downloadWorkbook(XLSX, workbook, `DHL_Voice_Of_Customer_Master_${dateSuffix}.xlsx`);
 }

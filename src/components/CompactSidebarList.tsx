@@ -100,7 +100,7 @@ export default function CompactSidebarList({
     setIsExporting(true);
     try {
       if (format === 'xlsx') {
-        exportFilteredExcelWorkbook(filteredRecords, filterContext, currentUser);
+        await exportFilteredExcelWorkbook(filteredRecords, filterContext, currentUser);
       } else if (format === 'csv') {
         exportFilteredCSV(filteredRecords, filterContext);
       } else if (format === 'pptx') {

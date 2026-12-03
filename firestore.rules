@@ -303,55 +303,33 @@ service cloud.firestore {
         && isValidUserProfileUpdate(request.resource.data, resource.data, userId);
       allow delete: if isValidId(userId) && isAdmin();
 
-      // 1a. Private User VoC Survey Records Bucket
+      // 1a. OLD VoC survey records (read-once, delete-only; see cloudMigration.ts)
       match /voc_records/{recordId} {
         allow get: if isValidId(userId) && isValidId(recordId) && isOwner(userId);
         allow list: if isValidId(userId) && isOwner(userId);
-        allow create: if isValidId(userId)
-          && isValidId(recordId)
-          && isOwner(userId)
-          && exists(/databases/$(database)/documents/users/$(userId))
-          && hasValidVoCRecordFields(request.resource.data, userId, recordId);
-        allow update: if isValidId(userId)
-          && isValidId(recordId)
-          && isOwner(userId)
-          && exists(/databases/$(database)/documents/users/$(userId))
-          && isValidVoCRecordUpdate(request.resource.data, resource.data, userId, recordId);
+        // Survey data now lives only on each person's computer. The cloud copy may
+        // be read once and deleted (cloudMigration.ts), but never written again.
+        allow create, update: if false;
         allow delete: if isValidId(userId) && isValidId(recordId) && isOwner(userId);
       }
 
-      // 1b. Private User Text Analytics Topic Records Bucket
+      // 1b. OLD text analytics topic records (read-once, delete-only)
       match /topic_records/{recordId} {
         allow get: if isValidId(userId) && isValidId(recordId) && isOwner(userId);
         allow list: if isValidId(userId) && isOwner(userId);
-        allow create: if isValidId(userId)
-          && isValidId(recordId)
-          && isOwner(userId)
-          && exists(/databases/$(database)/documents/users/$(userId))
-          && hasValidTopicRecordFields(request.resource.data, userId, recordId);
-        allow update: if isValidId(userId)
-          && isValidId(recordId)
-          && isOwner(userId)
-          && exists(/databases/$(database)/documents/users/$(userId))
-          && isValidTopicRecordUpdate(request.resource.data, resource.data, userId, recordId);
+        // Survey data now lives only on each person's computer. The cloud copy may
+        // be read once and deleted (cloudMigration.ts), but never written again.
+        allow create, update: if false;
         allow delete: if isValidId(userId) && isValidId(recordId) && isOwner(userId);
       }
 
-      // 1c. Private User Text Analytics Highlights Bucket
+      // 1c. OLD text analytics highlights (read-once, delete-only)
       match /topic_highlights/{docId} {
         allow get: if isValidId(userId) && isValidId(docId) && isOwner(userId);
         allow list: if isValidId(userId) && isOwner(userId);
-        allow create: if isValidId(userId)
-          && isValidId(docId)
-          && isOwner(userId)
-          && exists(/databases/$(database)/documents/users/$(userId))
-          && isValidTopicHighlights(request.resource.data, userId);
-        allow update: if isValidId(userId)
-          && isValidId(docId)
-          && isOwner(userId)
-          && exists(/databases/$(database)/documents/users/$(userId))
-          && isValidTopicHighlights(request.resource.data, userId)
-          && request.resource.data.ownerId == resource.data.ownerId;
+        // Survey data now lives only on each person's computer. The cloud copy may
+        // be read once and deleted (cloudMigration.ts), but never written again.
+        allow create, update: if false;
         allow delete: if isValidId(userId) && isValidId(docId) && isOwner(userId);
       }
     }

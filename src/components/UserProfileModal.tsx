@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { X, User, Phone, Smartphone, Save, CheckCircle, ShieldCheck, RefreshCw, AlertCircle, Mail } from 'lucide-react';
 import { ActionOwner } from '../types';
-import { saveColleague } from '../utils/firebaseSync';
+import { saveColleague } from '../services/accounts';
 
 interface UserProfileModalProps {
   currentUser: ActionOwner;

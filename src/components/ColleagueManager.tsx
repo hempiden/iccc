@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Users, UserPlus, Shield, Trash2, X, RefreshCw, Save, CheckCircle, HelpCircle, Phone, Smartphone } from 'lucide-react';
 import { ActionOwner } from '../types';
-import { fetchColleagues, saveColleague } from '../utils/firebaseSync';
+import { fetchColleagues, saveColleague } from '../services/accounts';
 
 interface ColleagueManagerProps {
   onClose: () => void;
