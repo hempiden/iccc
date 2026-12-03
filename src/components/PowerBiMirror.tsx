@@ -510,265 +510,150 @@ export default function PowerBiMirror({
   }, [latest6WeeksKeys]);
 
   return (
-    <div className="w-full bg-[#f4f4f4] border border-slate-300 shadow-md rounded-lg overflow-hidden flex flex-col font-sans" id="power-bi-container">
+    <div className="w-full bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col font-sans" id="power-bi-container">
       
-      {/* ========================================================= */}
-      {/* 1. POWER BI HIGH-CONTRAST GOLDEN HEADER */}
-      {/* ========================================================= */}
-      <div className="bg-[#ffcc00] text-[#111] py-2 px-4 flex justify-between items-center border-b border-amber-400 select-none shrink-0">
-        <span className="text-xs font-black tracking-wider uppercase text-[#000] flex items-center gap-1.5">
-          <TrendingUp className="w-4 h-4 text-slate-900 shrink-0" />
-          Voice (iCCC) Dashboard
-        </span>
-      </div>
+      {/* Weekly responses per survey channel */}
+      <div className="bg-white px-5 sm:px-6 pt-5 pb-6 border-b border-slate-200 shrink-0" id="power-bi-charts">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h3 className="text-[15px] font-semibold text-slate-900">Are we reaching 10 responses a week per survey?</h3>
+            <p className="text-xs text-slate-500 mt-1">
+              {latest6WeeksKeys.length > 0
+                ? `Latest ${latest6WeeksKeys.length} week${latest6WeeksKeys.length === 1 ? '' : 's'} with responses (${displayedYearsLabel.replace(' WEEK', '')}) · select a bar segment to filter the log below`
+                : 'No dated responses yet'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+            {[
+              { c: '#15803d', l: 'Promoters' },
+              { c: '#64748b', l: 'Passives' },
+              { c: '#dc2626', l: 'Detractors' },
+            ].map(i => (
+              <span key={i.l} className="inline-flex items-center gap-1.5">
+                <span aria-hidden className="w-2.5 h-2.5 rounded-[2px]" style={{ backgroundColor: i.c }} />
+                {i.l}
+              </span>
+            ))}
+            <span className="inline-flex items-center gap-1.5">
+              <span aria-hidden className="w-4 border-t-2 border-dashed border-slate-900" />
+              Target: 10 a week
+            </span>
+          </div>
+        </div>
 
-      {/* ========================================================= */}
-      {/* 2. THREE POWER BI STACKED COLUMN CHARTS */}
-      {/* ========================================================= */}
-      <div className="bg-white p-6 grid grid-cols-1 lg:grid-cols-3 gap-6 border-b border-slate-200 select-none shrink-0" id="power-bi-charts">
-        
-        {/* Helper function to draw each stacked column chart */}
-        {(['SVC', 'ASC', 'GTW'] as const).map(chName => {
-          const list = chartData[chName];
-          const isChannelSelected = selectedChartFilter.channel === chName;
-          
-          // Determine scale max based on chart name and data (0 at bottom, maxVal at top)
-          const defaultMax = chName === 'SVC' ? 30 : chName === 'ASC' ? 20 : 15;
-          const step = chName === 'GTW' ? 5 : 10;
-          const highestTotal = list.reduce((max, pt) => Math.max(max, pt.total), 0);
-          const maxVal = highestTotal > defaultMax ? Math.ceil(highestTotal / step) * step : defaultMax;
-          const gridLines: number[] = [];
-          for (let v = 0; v <= maxVal; v += step) {
-            gridLines.push(v);
-          }
+        <div className="mt-5 grid grid-cols-1 lg:grid-cols-3 gap-5">
+          {(['SVC', 'ASC', 'GTW'] as const).map(chName => {
+            const list = chartData[chName];
+            const TARGET = 10;
+            const isChannelSelected = selectedChartFilter.channel === chName;
+            const totalResponses = list.reduce((s, pt) => s + pt.total, 0);
+            const weeksOnTarget = list.filter(pt => pt.total >= TARGET).length;
+            const highest = list.reduce((m, pt) => Math.max(m, pt.total), 0);
+            const step = Math.max(TARGET, highest) <= 10 ? 2 : Math.max(TARGET, highest) <= 20 ? 5 : 10;
+            const maxVal = Math.ceil((Math.max(TARGET, highest) * 1.1) / step) * step;
+            const ticks: number[] = [];
+            for (let v = 0; v <= maxVal; v += step) ticks.push(v);
 
-          return (
-            <div 
-              key={chName} 
-              className={`bg-slate-50/50 p-4 rounded-xl border transition-all relative min-w-0 ${
-                isChannelSelected ? 'border-amber-400 ring-2 ring-amber-100 bg-amber-50/5' : 'border-slate-200'
-              }`}
-            >
-              {/* Header */}
-              <div className="flex justify-between items-start mb-4">
-                <div>
-                  <h3 className="text-xs font-black text-slate-800 tracking-wider uppercase">
-                    {chName} Survey
-                  </h3>
-                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1.5">
-                    <span className="text-[9px] font-black text-slate-400 uppercase tracking-wider">NPS Category</span>
-                    <div className="flex items-center gap-2 text-[9px] font-bold">
-                      <span className="flex items-center gap-1 text-slate-600">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500" /> Promoter
-                      </span>
-                      <span className="flex items-center gap-1 text-slate-600">
-                        <span className="w-2 h-2 rounded-full bg-amber-500" /> Passive
-                      </span>
-                      <span className="flex items-center gap-1 text-slate-600">
-                        <span className="w-2 h-2 rounded-full bg-rose-500" /> Detractor
-                      </span>
-                    </div>
+            return (
+              <section
+                key={chName}
+                aria-label={`${chName} survey: responses per week`}
+                className={`rounded-xl border p-4 min-w-0 ${isChannelSelected ? 'border-slate-900' : 'border-slate-200'}`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h4 className="text-sm font-semibold text-slate-900">{chName} survey</h4>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {totalResponses} response{totalResponses === 1 ? '' : 's'} · {weeksOnTarget} of {list.length} weeks on target
+                    </p>
                   </div>
-                </div>
-                {isChannelSelected && (
-                  <button 
-                    onClick={handleClearChartFilter}
-                    className="text-[9px] font-extrabold text-amber-600 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded uppercase hover:bg-amber-100"
-                  >
-                    Clear Filter
-                  </button>
-                )}
-              </div>
-
-              {/* Main SVG/HTML Canvas Arena */}
-              <div className="flex h-48 items-stretch relative">
-                
-                {/* A. Vertical Power BI Scroll/Zoom Slider */}
-                <div className="w-5 flex flex-col items-center justify-between py-2 shrink-0 border-r border-slate-200/60 mr-2">
-                  <div className="w-1.5 h-full bg-slate-200 rounded-full relative flex flex-col justify-between">
-                    {/* Top Handle */}
-                    <div className="absolute top-0 -left-1 w-3.5 h-3.5 rounded-full bg-white border border-slate-400 shadow-sm cursor-row-resize flex items-center justify-center">
-                      <div className="w-1.5 h-1.5 rounded-full bg-slate-600" />
-                    </div>
-                    {/* Bottom Handle */}
-                    <div className="absolute bottom-0 -left-1 w-3.5 h-3.5 rounded-full bg-white border border-slate-400 shadow-sm cursor-row-resize flex items-center justify-center">
-                      <div className="w-1.5 h-1.5 rounded-full bg-slate-600" />
-                    </div>
-                  </div>
-                  <span className="text-[7px] font-black text-slate-400 rotate-270 uppercase tracking-widest translate-y-1 block h-2 shrink-0">Zoom</span>
+                  {isChannelSelected && (
+                    <button
+                      type="button"
+                      onClick={handleClearChartFilter}
+                      className="text-xs text-slate-700 border border-slate-300 rounded-md px-2 py-0.5 hover:bg-slate-50 cursor-pointer"
+                    >
+                      Clear filter
+                    </button>
+                  )}
                 </div>
 
-                {/* B. Count of Survey ID label vertical */}
-                <div className="w-4 flex items-center justify-center shrink-0 relative">
-                  <span className="text-[8px] font-extrabold text-slate-400 uppercase tracking-wider whitespace-nowrap absolute transform -rotate-90 origin-center">
-                    Count of Survey ID
-                  </span>
-                </div>
-
-                {/* C. Totals Header + Aligned Plot Arena */}
-                <div className="flex-1 min-w-0 flex flex-col relative px-2 pb-1">
-                  
-                  {/* Floating Total Badges row above plot area so cylinder height is 100% true-to-scale */}
-                  <div className="flex items-center gap-1.5 pl-6 pr-12 pb-1.5 shrink-0">
-                    {list.map(pt => {
-                      const isWeekSelected = selectedWeeks.includes(pt.weekKey);
-                      return (
-                        <span
-                          key={pt.weekKey}
-                          className={`flex-1 min-w-0 text-center text-[9px] font-black text-slate-700 transition-opacity ${
-                            !isWeekSelected ? 'opacity-20' : ''
-                          }`}
-                        >
-                          {pt.total}
+                {list.length === 0 || totalResponses === 0 ? (
+                  <p className="h-44 flex items-center justify-center text-center text-sm text-slate-500 px-4">
+                    No {chName} responses in these weeks.
+                  </p>
+                ) : (
+                  <div className="mt-4 flex">
+                    <div className="relative w-7 shrink-0 h-40 text-[11px] text-slate-500 tabular-nums" aria-hidden>
+                      {ticks.map(t => (
+                        <span key={t} style={{ bottom: `${(t / maxVal) * 100}%` }} className="absolute right-1.5 translate-y-1/2">
+                          {t}
                         </span>
-                      );
-                    })}
-                  </div>
-
-                  {/* Plot Area: Grid lines, Target 10 line, and Bar Cylinders share exact 0..maxVal bounds */}
-                  <div className="relative flex-1">
-                    {/* Grid Lines behind bars (0 at bottom, maxVal at top) */}
-                    <div className="absolute inset-0 pointer-events-none">
-                      {gridLines.map((gl) => (
-                        <div
-                          key={gl}
-                          style={{ bottom: `${(gl / maxVal) * 100}%` }}
-                          className="absolute left-0 right-0 h-0 flex items-center"
-                        >
-                          <span className="text-[8px] font-mono font-bold text-slate-400 w-5 text-right pr-1.5 shrink-0">{gl}</span>
-                          <div className="flex-1 border-t border-dashed border-slate-200" />
-                        </div>
                       ))}
                     </div>
-
-                    {/* Horizontal GREEN Target Line at exact Y = 10 */}
-                    {maxVal >= 10 && (
-                      <div
-                        style={{ bottom: `${(10 / maxVal) * 100}%` }}
-                        className="absolute left-5 right-0 h-0 z-20 pointer-events-none flex items-center"
-                      >
-                        <div className="flex-1 border-t-2 border-dashed border-emerald-500/90" />
-                        <span className="bg-emerald-500 text-white text-[7px] font-black uppercase px-1.5 py-0.5 rounded tracking-wider shadow-2xs shrink-0">
-                          Target 10
-                        </span>
+                    <div className="flex-1 min-w-0">
+                      <div className="relative h-40 border-b border-slate-300">
+                        {ticks.map(t => (
+                          <span key={t} aria-hidden style={{ bottom: `${(t / maxVal) * 100}%` }} className="absolute inset-x-0 border-t border-slate-100" />
+                        ))}
+                        <span
+                          aria-hidden
+                          style={{ bottom: `${(TARGET / maxVal) * 100}%` }}
+                          className="absolute inset-x-0 border-t-2 border-dashed border-slate-900 z-20 pointer-events-none"
+                        />
+                        <div className="relative z-10 flex h-full items-end">
+                          {list.map(pt => {
+                            const isWeekSelected = selectedWeeks.includes(pt.weekKey);
+                            const isBarActive = selectedChartFilter.week === pt.weekKey && selectedChartFilter.channel === chName;
+                            const segs = [
+                              { k: 'Detractor' as const, v: pt.detractors, c: '#dc2626' },
+                              { k: 'Passive' as const, v: pt.passives, c: '#64748b' },
+                              { k: 'Promoter' as const, v: pt.promoters, c: '#15803d' },
+                            ];
+                            return (
+                              <div
+                                key={pt.weekKey}
+                                className={`flex-1 min-w-0 h-full flex flex-col items-center justify-end ${!isWeekSelected ? 'opacity-30' : ''}`}
+                              >
+                                <span className="text-[11px] font-semibold tabular-nums text-slate-900 mb-0.5">{pt.total}</span>
+                                <div
+                                  className={`w-3/5 max-w-[28px] flex flex-col-reverse overflow-hidden rounded-[2px] ${isBarActive ? 'outline-2 outline-offset-2 outline-slate-900' : ''}`}
+                                  style={{ height: `${(pt.total / maxVal) * 100}%` }}
+                                >
+                                  {segs.map(s =>
+                                    s.v > 0 ? (
+                                      <button
+                                        key={s.k}
+                                        type="button"
+                                        disabled={!isWeekSelected}
+                                        onClick={() => setSelectedChartFilter({ channel: chName, week: pt.weekKey, category: s.k })}
+                                        style={{ height: `${(s.v / pt.total) * 100}%`, backgroundColor: s.c }}
+                                        className="w-full border-t border-white first:border-t-0 cursor-pointer hover:brightness-110 focus-visible:outline-2 focus-visible:outline-slate-900"
+                                        title={`${chName}, week ${pt.week} ${pt.year}: ${s.v} ${s.k.toLowerCase()}${s.v === 1 ? '' : 's'} of ${pt.total}`}
+                                        aria-label={`${chName}, week ${pt.week} ${pt.year}: ${s.v} ${s.k.toLowerCase()}${s.v === 1 ? '' : 's'} of ${pt.total} responses. Filter the log.`}
+                                      />
+                                    ) : null,
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
                       </div>
-                    )}
-
-                    {/* Columns (h-full spans exact 0..maxVal height) */}
-                    <div className="w-full h-full flex items-end gap-1.5 pl-6 pr-12 z-10 relative">
-                      {list.map(pt => {
-                        const isWeekSelected = selectedWeeks.includes(pt.weekKey);
-                        const isBarActive = selectedChartFilter.week === pt.weekKey && selectedChartFilter.channel === chName;
-
-                        // Category segment heights in exact percentage of maxVal
-                        const promPct = (pt.promoters / maxVal) * 100;
-                        const passPct = (pt.passives / maxVal) * 100;
-                        const detrPct = (pt.detractors / maxVal) * 100;
-
-                        return (
-                          <div 
-                            key={pt.weekKey} 
-                            className={`flex-1 min-w-0 h-full flex flex-col justify-end items-center relative group transition-all duration-300 ${
-                              !isWeekSelected ? 'opacity-20 pointer-events-none' : ''
-                            }`}
-                          >
-                            {/* Stacked bar cylinder */}
-                            <div 
-                              className={`w-full max-w-[24px] h-full flex flex-col justify-end rounded bg-slate-100/80 overflow-hidden shadow-xs ring-1 ring-inset transition-all ${
-                                isBarActive ? 'ring-2 ring-amber-400 shadow-md scale-105' : 'ring-slate-200 hover:ring-slate-400'
-                              }`}
-                            >
-                              {/* Promoter - top segment */}
-                              {pt.promoters > 0 && (
-                                <button 
-                                  style={{ height: `${promPct}%` }}
-                                  onClick={() => setSelectedChartFilter({ channel: chName, week: pt.weekKey, category: 'Promoter' })}
-                                  className="bg-emerald-500 w-full hover:brightness-110 transition-all cursor-pointer relative"
-                                  title={`Promoters: ${pt.promoters}`}
-                                >
-                                  {pt.promoters >= 5 && (
-                                    <span className="absolute inset-0 flex items-center justify-center text-[8px] font-bold text-white">
-                                      {pt.promoters}
-                                    </span>
-                                  )}
-                                </button>
-                              )}
-
-                              {/* Passive - middle segment */}
-                              {pt.passives > 0 && (
-                                <button 
-                                  style={{ height: `${passPct}%` }}
-                                  onClick={() => setSelectedChartFilter({ channel: chName, week: pt.weekKey, category: 'Passive' })}
-                                  className="bg-amber-500 w-full hover:brightness-110 transition-all cursor-pointer relative"
-                                  title={`Passives: ${pt.passives}`}
-                                >
-                                  {pt.passives >= 3 && (
-                                    <span className="absolute inset-0 flex items-center justify-center text-[8px] font-bold text-white">
-                                      {pt.passives}
-                                    </span>
-                                  )}
-                                </button>
-                              )}
-
-                              {/* Detractor - bottom segment */}
-                              {pt.detractors > 0 && (
-                                <button 
-                                  style={{ height: `${detrPct}%` }}
-                                  onClick={() => setSelectedChartFilter({ channel: chName, week: pt.weekKey, category: 'Detractor' })}
-                                  className="bg-rose-500 w-full hover:brightness-110 transition-all cursor-pointer relative"
-                                  title={`Detractors: ${pt.detractors}`}
-                                >
-                                  {pt.detractors >= 1 && (
-                                    <span className="absolute inset-0 flex items-center justify-center text-[8px] font-bold text-white">
-                                      {pt.detractors}
-                                    </span>
-                                  )}
-                                </button>
-                              )}
-                            </div>
-
-                            {/* Hover Tooltip Info */}
-                            <div className="opacity-0 group-hover:opacity-100 absolute bottom-full left-1/2 -translate-x-1/2 bg-slate-900 text-white text-[9px] rounded p-2 shadow-lg z-30 pointer-events-none transition-opacity whitespace-nowrap mb-2 flex flex-col gap-0.5 border border-slate-700/50">
-                              <span className="font-bold border-b border-slate-700 pb-0.5 mb-0.5 text-amber-400">Week {pt.week} ({pt.year}) Details</span>
-                              <span className="flex items-center gap-1">🟢 Promoters: <strong className="font-mono">{pt.promoters}</strong></span>
-                              <span className="flex items-center gap-1">🟡 Passives: <strong className="font-mono">{pt.passives}</strong></span>
-                              <span className="flex items-center gap-1">🔴 Detractors: <strong className="font-mono">{pt.detractors}</strong></span>
-                              <span className="flex items-center gap-1 border-t border-slate-700/50 pt-0.5 mt-0.5">📊 Total Count: <strong className="font-mono text-white">{pt.total}</strong></span>
-                            </div>
-
-                          </div>
-                        );
-                      })}
+                      <div className="flex mt-1.5" aria-hidden>
+                        {list.map(pt => (
+                          <span key={pt.weekKey} className="flex-1 min-w-0 text-center text-[11px] text-slate-600">
+                            W{pt.week}
+                          </span>
+                        ))}
+                      </div>
                     </div>
                   </div>
-
-                </div>
-              </div>
-
-              {/* X Axis sequence label (Week numbers) */}
-              <div className="flex items-center text-[10px] text-slate-500 font-extrabold mt-2 border-t border-slate-100 pt-2.5">
-                {/* Exact mirror of A + B widths */}
-                <span className="w-5 border-r border-transparent mr-2 shrink-0" />
-                <span className="w-4 shrink-0" />
-                
-                {/* Exact layout padding wrapper matching C's px-2 and columns' pl-6 pr-12 */}
-                <div className="flex-1 min-w-0 px-2">
-                  <div className="flex items-center gap-1.5 pl-6 pr-12">
-                    {list.map(pt => (
-                      <span key={pt.weekKey} className="flex-1 min-w-0 text-center font-mono text-[9px]">{pt.week}</span>
-                    ))}
-                  </div>
-                  <div className="pl-6 pr-12 mt-1">
-                    <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest text-center block">
-                      {displayedYearsLabel}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          );
-        })}
-
+                )}
+              </section>
+            );
+          })}
+        </div>
       </div>
 
       {/* ========================================================= */}
@@ -1010,9 +895,9 @@ export default function PowerBiMirror({
         {/* Table Title and Controls */}
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 pb-4 mb-4 border-b border-slate-200">
           <div>
-            <h2 className="text-sm font-black text-slate-800 tracking-wider uppercase flex items-center gap-2">
-              <List className="w-4 h-4 text-[#ffcc00] shrink-0" />
-              NPS Rating Log
+            <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
+              <List className="w-4 h-4 text-slate-500 shrink-0" aria-hidden />
+              What did customers say, and what did we do?
             </h2>
           </div>
 
@@ -1581,10 +1466,9 @@ export default function PowerBiMirror({
         </div>
 
         {/* Table Footer Stats */}
-        <div className="flex justify-between items-center text-[10px] font-bold text-slate-400 uppercase tracking-wider pt-3 select-none">
-          <span>SURVEY RECORDS: {filteredTableRecords.length} OF {mappedRecords.length} COMPILING LIVE</span>
-          <span>SYSTEM MODE: ACTIVE MEETING PORTABLE</span>
-        </div>
+        <p className="text-xs text-slate-500 pt-3">
+          Showing {filteredTableRecords.length} of {mappedRecords.length} responses
+        </p>
 
       </div>
       )}
