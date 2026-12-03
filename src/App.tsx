@@ -134,7 +134,7 @@ export default function App() {
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
   const [showColleagueManager, setShowColleagueManager] = useState(false);
   const [showSuperadminPanel, setShowSuperadminPanel] = useState(false);
-  const [superadminTab, setSuperadminTab] = useState<'otp' | 'sharepoint' | 'users' | 'database'>('otp');
+  const [superadminTab, setSuperadminTab] = useState<'otp' | 'sharepoint' | 'users' | 'database'>('users');
   const [showUserProfileModal, setShowUserProfileModal] = useState(false);
   const [activeTab, setActiveTab] = useState<'dashboard' | 'analytics' | 'upload'>('dashboard');
 
@@ -262,21 +262,6 @@ export default function App() {
     } finally {
       setLoadingDb(false);
     }
-  };
-
-  const handleResetToSampleData = () => {
-    if (!currentUser?.id) return;
-    const sanitized = sampleRecords.map(r => {
-      const healed = healRecordTimeline(r);
-      return {
-        ...healed,
-        ownerId: currentUser.id,
-        responseDate: sanitizeExcelDateString(healed.responseDate),
-        creationDate: sanitizeExcelDateString(healed.creationDate)
-      };
-    });
-    setRecords(sanitized);
-    setLoadingDb(false);
   };
 
   // Load ONLY the authenticated user's own private bucket records (never shows another user's data)
@@ -806,7 +791,7 @@ export default function App() {
           {currentUser.role === 'superadmin' && (
             <button
               onClick={() => {
-                setSuperadminTab('otp');
+                setSuperadminTab('users');
                 setShowSuperadminPanel(true);
               }}
               className="flex items-center gap-1.5 px-3 py-1 text-[11px] font-black text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-lg transition-all cursor-pointer shrink-0 shadow-2xs"
@@ -1160,7 +1145,6 @@ export default function App() {
           currentUser={currentUser} 
           initialTab={superadminTab}
           onDeleteRecords={handleDeleteRecords}
-          onResetToSampleData={handleResetToSampleData}
         /></Suspense>
       )}
       {showColleagueManager && (

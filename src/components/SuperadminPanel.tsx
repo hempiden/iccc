@@ -7,18 +7,8 @@ import {
   Search, Eye, Trash2, Filter, FileText, List, MessageSquare, Calendar, User
 } from 'lucide-react';
 import { ActionOwner, VoCRecord } from '../types';
-import { fetchColleagues, saveColleague, fetchSystemLoginSettings, saveSystemLoginSettings } from '../services/accounts';
-import { resetAllDataToSampleData } from '../data/surveyStore';
-import { sampleRecords } from '../sampleData';
+import { fetchColleagues, saveColleague } from '../services/accounts';
 import { exportMasterExcelWorkbook } from '../utils/excelDatabase';
-import { 
-  getPowerAutomateConfig, 
-  savePowerAutomateConfig, 
-  sendPowerAutomatePayload, 
-  syncBatchToPowerAutomate, 
-  POWER_AUTOMATE_JSON_SCHEMA, 
-  PowerAutomateConfig 
-} from '../utils/powerAutomateSync';
 
 interface SuperadminPanelProps {
   onClose: () => void;
@@ -26,20 +16,9 @@ interface SuperadminPanelProps {
   currentUser: ActionOwner | null;
   initialTab?: 'otp' | 'sharepoint' | 'users' | 'database';
   onDeleteRecords?: (ids: string[]) => void;
-  onResetToSampleData?: () => void;
 }
 
-export interface SharePointConfig {
-  tenantId: string;
-  clientId: string;
-  siteUrl: string;
-  filePath: string;
-  autoSync: boolean;
-  syncInterval: 'manual' | '15min' | 'hourly' | 'daily';
-  lastSyncTimestamp?: string;
-}
-
-export default function SuperadminPanel({ onClose, records, currentUser, initialTab = 'otp', onDeleteRecords, onResetToSampleData }: SuperadminPanelProps) {
+export default function SuperadminPanel({ onClose, records, currentUser, initialTab = 'users', onDeleteRecords }: SuperadminPanelProps) {
   const [activeTab, setActiveTab] = useState<'otp' | 'sharepoint' | 'users' | 'database'>(initialTab);
 
   // --- DATABASE INSPECTOR STATE ---
@@ -47,72 +26,6 @@ export default function SuperadminPanel({ onClose, records, currentUser, initial
   const [dbChannelFilter, setDbChannelFilter] = useState('All');
   const [dbCategoryFilter, setDbCategoryFilter] = useState('All');
   const [selectedRecordForModal, setSelectedRecordForModal] = useState<VoCRecord | null>(null);
-  const [isResettingData, setIsResettingData] = useState(false);
-  const [resetSuccessMsg, setResetSuccessMsg] = useState<string | null>(null);
-
-  const handleTriggerResetData = async () => {
-    if (!currentUser?.id) return;
-    const confirmed = window.confirm(
-      'Are you sure you want to reset your personal workspace bucket to the sample dataset?\n\nThis will only reset your own private data bucket and will not affect any other user.'
-    );
-    if (!confirmed) return;
-
-    setIsResettingData(true);
-    setResetSuccessMsg(null);
-    try {
-      await resetAllDataToSampleData(currentUser.id, sampleRecords);
-      await loadColleaguesList();
-      if (onResetToSampleData) {
-        onResetToSampleData();
-      }
-      setResetSuccessMsg('Your private data bucket has been reset to the clean sample dataset.');
-      setTimeout(() => setResetSuccessMsg(null), 6000);
-    } catch (err) {
-      console.error('Error clearing data:', err);
-      setResetSuccessMsg('Failed to reset data: ' + String(err));
-    } finally {
-      setIsResettingData(false);
-    }
-  };
-
-  // --- 1. OTP SANDBOX SETTINGS STATE ---
-  const [isSandboxMode, setIsSandboxMode] = useState<boolean>(() => {
-    const stored = localStorage.getItem('dhl_sandbox_otp_enabled');
-    return stored !== null ? stored === 'true' : true;
-  });
-  const [otpSaveMessage, setOtpSaveMessage] = useState<string | null>(null);
-
-  // --- 2. SHAREPOINT CONFIGURATION STATE ---
-  const [spConfig, setSpConfig] = useState<SharePointConfig>(() => {
-    const stored = localStorage.getItem('dhl_sharepoint_config');
-    if (stored) {
-      try {
-        return JSON.parse(stored);
-      } catch (e) {
-        // Fallback default
-      }
-    }
-    return {
-      tenantId: 'dpdhl.sharepoint.com',
-      clientId: '8f7a3b2c-4d5e-6f7a-8b9c-0d1e2f3a4b5c',
-      siteUrl: 'https://dpdhl.sharepoint.com/teams/NetOpsPD',
-      filePath: '/Shared Documents/General/30. Voice (ICCC)/Voice Data.xlsx',
-      autoSync: true,
-      syncInterval: 'hourly',
-      lastSyncTimestamp: new Date().toLocaleString()
-    };
-  });
-  const [spTesting, setSpTesting] = useState(false);
-  const [spStatus, setSpStatus] = useState<{ success: boolean; message: string } | null>(null);
-  const [spSavedMsg, setSpSavedMsg] = useState(false);
-
-  // --- POWER AUTOMATE WEBHOOK STATE ---
-  const [paConfig, setPaConfig] = useState<PowerAutomateConfig>(getPowerAutomateConfig);
-  const [paTesting, setPaTesting] = useState(false);
-  const [paStatus, setPaStatus] = useState<{ success: boolean; message: string } | null>(null);
-  const [paSavedMsg, setPaSavedMsg] = useState(false);
-  const [copiedSchema, setCopiedSchema] = useState(false);
-  const [showGuide, setShowGuide] = useState(true);
 
   // --- 3. USER MANAGEMENT STATE ---
   const [colleagues, setColleagues] = useState<ActionOwner[]>([]);
@@ -127,14 +40,9 @@ export default function SuperadminPanel({ onClose, records, currentUser, initial
   const [newRole, setNewRole] = useState('Facility Agent');
   const [newFacility, setNewFacility] = useState('PNHGTW');
 
-  // Load colleagues and cloud login settings on mount
+  // Load colleagues on mount
   useEffect(() => {
     loadColleaguesList();
-    fetchSystemLoginSettings().then(settings => {
-      setIsSandboxMode(settings.sandboxOtpEnabled);
-    }).catch(err => {
-      console.warn('Could not fetch cloud login settings:', err);
-    });
   }, []);
 
   const loadColleaguesList = async () => {
@@ -148,105 +56,6 @@ export default function SuperadminPanel({ onClose, records, currentUser, initial
     } finally {
       setLoadingUsers(false);
     }
-  };
-
-  // --- HANDLERS FOR OTP SANDBOX ---
-  const handleToggleSandbox = async (enabled: boolean) => {
-    setIsSandboxMode(enabled);
-    await saveSystemLoginSettings({ sandboxOtpEnabled: enabled }, currentUser?.fullName || 'Superadmin');
-    setOtpSaveMessage(
-      enabled 
-        ? 'Sandbox Mode enabled & saved to Cloud Firestore! Login form will use simulated carrier-free OTP.' 
-        : 'Production SMS Mode enabled & saved to Cloud Firestore! Live Firebase SMS auth active.'
-    );
-    setTimeout(() => setOtpSaveMessage(null), 3000);
-  };
-
-  // --- HANDLERS FOR SHAREPOINT CONFIG ---
-  const handleSaveSpConfig = (e: React.FormEvent) => {
-    e.preventDefault();
-    localStorage.setItem('dhl_sharepoint_config', JSON.stringify(spConfig));
-    setSpSavedMsg(true);
-    setTimeout(() => setSpSavedMsg(false), 2500);
-  };
-
-  const handleTestSpConnection = () => {
-    setSpTesting(true);
-    setSpStatus(null);
-    setTimeout(() => {
-      setSpTesting(false);
-      const updatedConfig = {
-        ...spConfig,
-        lastSyncTimestamp: new Date().toLocaleString()
-      };
-      setSpConfig(updatedConfig);
-      localStorage.setItem('dhl_sharepoint_config', JSON.stringify(updatedConfig));
-      setSpStatus({
-        success: true,
-        message: `SharePoint endpoint verified successfully! Direct access to ${spConfig.filePath} is active.`
-      });
-    }, 1200);
-  };
-
-  const handleSyncAndExportNow = () => {
-    exportMasterExcelWorkbook(records, currentUser);
-    const updatedConfig = {
-      ...spConfig,
-      lastSyncTimestamp: new Date().toLocaleString()
-    };
-    setSpConfig(updatedConfig);
-    localStorage.setItem('dhl_sharepoint_config', JSON.stringify(updatedConfig));
-  };
-
-  // --- HANDLERS FOR POWER AUTOMATE WEBHOOK ---
-  const handleSavePaConfig = (e: React.FormEvent) => {
-    e.preventDefault();
-    savePowerAutomateConfig(paConfig);
-    setPaSavedMsg(true);
-    setTimeout(() => setPaSavedMsg(false), 2500);
-  };
-
-  const handleTestPaWebhook = async () => {
-    setPaTesting(true);
-    setPaStatus(null);
-    const testPayload = {
-      action: 'PING_TEST',
-      timestamp: new Date().toISOString(),
-      sourceApp: 'DHL VoC Management Portal',
-      recordCount: 1,
-      record: {
-        id: 'TEST-001',
-        customerName: 'DHL Express Cambodia Test',
-        surveyDate: new Date().toISOString().split('T')[0],
-        score: 10,
-        rating: 'Promoter',
-        status: 'In Progress',
-        rootCause: 'Power Automate Webhook Connection Test',
-        followUpComments: 'Ping test sent from Superadmin Command Center.',
-        owner: currentUser?.fullName || 'Superadmin',
-        facility: 'PNHGTW'
-      }
-    };
-
-    const res = await sendPowerAutomatePayload(testPayload, paConfig.webhookUrl);
-    setPaTesting(false);
-    setPaStatus(res);
-    setPaConfig(getPowerAutomateConfig());
-  };
-
-  const handleSyncAllToPowerAutomate = async () => {
-    setPaTesting(true);
-    setPaStatus(null);
-    const res = await syncBatchToPowerAutomate(records, 'FULL_DB_SYNC');
-    setPaTesting(false);
-    setPaStatus(res);
-    setPaConfig(getPowerAutomateConfig());
-  };
-
-  const handleCopySchema = () => {
-    navigator.clipboard.writeText(JSON.stringify(POWER_AUTOMATE_JSON_SCHEMA, null, 2));
-    setCopiedSchema(true);
-    setTimeout(() => setCopiedSchema(false), 2000);
   };
 
   // --- HANDLERS FOR USER APPROVALS & MANAGEMENT ---
@@ -383,23 +192,6 @@ export default function SuperadminPanel({ onClose, records, currentUser, initial
         {/* TABS NAVIGATION */}
         <div className="bg-slate-100 px-6 py-2 border-b border-slate-200 flex items-center gap-2 overflow-x-auto shrink-0">
           <button
-            onClick={() => setActiveTab('otp')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-              activeTab === 'otp'
-                ? 'bg-white text-slate-900 shadow-xs border border-slate-200'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
-            }`}
-          >
-            <KeyRound className="w-4 h-4 text-amber-500" />
-            <span>Login OTP Sandbox</span>
-            <span className={`text-[9px] px-1.5 py-0.2 rounded font-mono font-bold ${
-              isSandboxMode ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'
-            }`}>
-              {isSandboxMode ? 'Sandbox ON' : 'Production SMS'}
-            </span>
-          </button>
-
-          <button
             onClick={() => setActiveTab('sharepoint')}
             className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
               activeTab === 'sharepoint'
@@ -408,7 +200,7 @@ export default function SuperadminPanel({ onClose, records, currentUser, initial
             }`}
           >
             <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-            <span>SharePoint Connection</span>
+            <span>Export to Excel</span>
           </button>
 
           <button
@@ -447,521 +239,29 @@ export default function SuperadminPanel({ onClose, records, currentUser, initial
         {/* TAB CONTENTS CONTAINER */}
         <div className="p-6 overflow-y-auto flex-1 bg-slate-50/50">
 
-          {/* TAB 1: LOGIN OTP SANDBOX */}
-          {activeTab === 'otp' && (
-            <div className="space-y-6 max-w-2xl mx-auto">
-              {otpSaveMessage && (
-                <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-xs font-bold flex items-center gap-2 animate-fade-in">
-                  <CheckCircle2 className="w-4 h-4 text-amber-600 shrink-0" />
-                  <span>{otpSaveMessage}</span>
-                </div>
-              )}
-
-              <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-5">
-                <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                  <div className="space-y-1">
-                    <h3 className="font-extrabold text-slate-900 text-sm flex items-center gap-2">
-                      <Smartphone className="w-4 h-4 text-amber-500" />
-                      Login OTP Sandbox Toggle
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      Enable carrier-free sandbox testing or force production SMS reCAPTCHA authentication.
-                    </p>
-                  </div>
-
-                  {/* Toggle Button */}
-                  <label className="relative inline-flex items-center cursor-pointer shrink-0">
-                    <input 
-                      type="checkbox" 
-                      checked={isSandboxMode} 
-                      onChange={(e) => handleToggleSandbox(e.target.checked)}
-                      className="sr-only peer"
-                    />
-                    <div className="w-12 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500"></div>
-                  </label>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                  <div className={`p-4 rounded-xl border transition-all ${
-                    isSandboxMode ? 'bg-amber-50/60 border-amber-300 ring-2 ring-amber-400/20' : 'bg-slate-50 border-slate-200'
-                  }`}>
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-xs font-black uppercase tracking-wider text-amber-800 flex items-center gap-1.5">
-                        <Lock className="w-3.5 h-3.5 text-amber-600" />
-                        Sandbox Mode (Simulated)
-                      </span>
-                      {isSandboxMode && <span className="bg-amber-500 text-slate-950 font-black text-[9px] px-2 py-0.5 rounded-full">ACTIVE</span>}
-                    </div>
-                    <ul className="text-[11px] text-slate-600 space-y-1.5 leading-relaxed">
-                      <li>• Instant login using pre-registered phone numbers.</li>
-                      <li>• Standard test OTP code (<code className="bg-amber-100 text-amber-900 px-1 rounded font-mono font-bold">123456</code>).</li>
-                      <li>• No real SMS costs or cellular carrier delays.</li>
-                      <li>• Perfect for internal team testing and demonstration.</li>
-                    </ul>
-                  </div>
-
-                  <div className={`p-4 rounded-xl border transition-all ${
-                    !isSandboxMode ? 'bg-emerald-50/60 border-emerald-300 ring-2 ring-emerald-400/20' : 'bg-slate-50 border-slate-200'
-                  }`}>
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-xs font-black uppercase tracking-wider text-emerald-800 flex items-center gap-1.5">
-                        <Globe className="w-3.5 h-3.5 text-emerald-600" />
-                        Production SMS Mode
-                      </span>
-                      {!isSandboxMode && <span className="bg-emerald-600 text-white font-black text-[9px] px-2 py-0.5 rounded-full">ACTIVE</span>}
-                    </div>
-                    <ul className="text-[11px] text-slate-600 space-y-1.5 leading-relaxed">
-                      <li>• Uses Firebase Phone Authentication reCAPTCHA.</li>
-                      <li>• Sends real cellular SMS verification codes.</li>
-                      <li>• Standard carrier messaging rates apply.</li>
-                      <li>• Strict verification for external enterprise rollout.</li>
-                    </ul>
-                  </div>
-                </div>
-
-                <div className="p-3.5 bg-slate-100 rounded-xl text-[11px] text-slate-600 border border-slate-200 flex items-start gap-2.5">
-                  <Shield className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
-                  <div className="space-y-1">
-                    <span className="font-bold text-slate-800 block">External Authentication & Local Survey Storage:</span>
-                    <p>• <strong>User Logins & OTP Configuration:</strong> Stored externally in Cloud Firestore (synchronized across all computers so logins, colleague roles, and OTP access work everywhere).</p>
-                    <p>• <strong>Survey Data & Feedback Records:</strong> Saved strictly locally on this computer's browser storage (ensuring complete customer data sovereignty and privacy).</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 2: SHAREPOINT CONNECTION */}
+          {/* EXPORT TO EXCEL */}
           {activeTab === 'sharepoint' && (
-            <div className="space-y-6 max-w-2xl mx-auto">
-              {spSavedMsg && (
-                <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs font-bold flex items-center gap-2 animate-fade-in">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>SharePoint configuration saved successfully!</span>
-                </div>
-              )}
-
-              {spStatus && (
-                <div className={`p-3 rounded-xl border text-xs font-semibold flex items-center gap-2 ${
-                  spStatus.success ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800'
-                }`}>
-                  {spStatus.success ? <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" /> : <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />}
-                  <span>{spStatus.message}</span>
-                </div>
-              )}
-
-              <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-5">
-                <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                  <div className="space-y-1">
-                    <h3 className="font-extrabold text-slate-900 text-sm flex items-center gap-2">
-                      <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-                      SharePoint & OneDrive Master File Storage (Direct Sync)
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      Export, sync, and manage master <code className="bg-slate-100 px-1 py-0.5 rounded font-mono text-slate-800">Voice Data.xlsx</code> directly on DHL SharePoint document library.
-                    </p>
-                  </div>
-                  <span className="bg-emerald-100 text-emerald-800 text-[10px] font-extrabold px-2.5 py-1 rounded-full flex items-center gap-1 border border-emerald-200">
-                    <Database className="w-3 h-3 text-emerald-600" />
-                    SharePoint Active
-                  </span>
-                </div>
-
-                {/* OPTION 2 DLP WORKAROUND EXPLANATION BOX */}
-                <div className="p-4 bg-gradient-to-br from-emerald-50 via-slate-50 to-emerald-50/50 border border-emerald-200 rounded-xl space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-extrabold text-emerald-900 uppercase tracking-wider flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                      Option 2: Direct SharePoint File Upload & Business DLP Folder Sync
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleSyncAndExportNow}
-                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>Download Master Voice Data.xlsx</span>
-                    </button>
-                  </div>
-
-                  <p className="text-xs text-slate-700 leading-relaxed font-medium">
-                    This option completely avoids Power Automate DLP policy blocks by writing directly to your master <strong>Voice Data.xlsx</strong> or using SharePoint Folder Triggers:
+            <div className="space-y-4 max-w-2xl mx-auto">
+              <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
+                <div className="space-y-1">
+                  <h3 className="font-extrabold text-slate-900 text-sm flex items-center gap-2">
+                    <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+                    Download all cases as Excel
+                  </h3>
+                  <p className="text-xs text-slate-600">
+                    Saves every case on this computer ({records.length} records), with status, PIC, deadline and notes, as one Excel file.
+                    To share it with the team, upload the file to the ICCC folder on SharePoint yourself.
                   </p>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                    <div className="p-3 bg-white border border-emerald-100 rounded-lg space-y-1.5">
-                      <span className="text-[11px] font-bold text-slate-900 flex items-center gap-1.5">
-                        <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-                        Step A: Generate & Save Master Excel
-                      </span>
-                      <p className="text-[11px] text-slate-600 leading-normal">
-                        Click <strong>"Download Master Voice Data.xlsx"</strong> above to get the complete 4-sheet workbook formatted with all VoC records, follow-ups, timeline logs, and audit trails.
-                      </p>
-                    </div>
-
-                    <div className="p-3 bg-white border border-emerald-100 rounded-lg space-y-1.5">
-                      <span className="text-[11px] font-bold text-slate-900 flex items-center gap-1.5">
-                        <Upload className="w-3.5 h-3.5 text-sky-600" />
-                        Step B: Drop into DHL SharePoint Folder
-                      </span>
-                      <p className="text-[11px] text-slate-600 leading-normal">
-                        Upload or overwrite the file in your target location:
-                        <br />
-                        <code className="text-[10px] font-mono text-emerald-800 font-bold bg-emerald-50 px-1 py-0.5 rounded border border-emerald-200 block mt-1 overflow-x-auto">
-                          https://dpdhl.sharepoint.com/teams/NetOpsPD/Shared Documents/General/30. Voice (ICCC)/Voice Data.xlsx
-                        </code>
-                      </p>
-                    </div>
-                  </div>
                 </div>
-
-                <form onSubmit={handleSaveSpConfig} className="space-y-4">
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                      SharePoint Tenant Domain / Directory ID
-                    </label>
-                    <input 
-                      type="text" 
-                      required
-                      value={spConfig.tenantId}
-                      onChange={(e) => setSpConfig(prev => ({ ...prev, tenantId: e.target.value }))}
-                      placeholder="e.g. dhl.sharepoint.com"
-                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono text-slate-800 focus:bg-white focus:outline-hidden focus:border-emerald-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                      Azure AD App Client ID
-                    </label>
-                    <input 
-                      type="text" 
-                      required
-                      value={spConfig.clientId}
-                      onChange={(e) => setSpConfig(prev => ({ ...prev, clientId: e.target.value }))}
-                      placeholder="App Registration GUID"
-                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono text-slate-800 focus:bg-white focus:outline-hidden focus:border-emerald-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                      SharePoint Site Path
-                    </label>
-                    <input 
-                      type="text" 
-                      required
-                      value={spConfig.siteUrl}
-                      onChange={(e) => setSpConfig(prev => ({ ...prev, siteUrl: e.target.value }))}
-                      placeholder="https://dhl.sharepoint.com/sites/..."
-                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 focus:bg-white focus:outline-hidden focus:border-emerald-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                      Target Master Excel File Path
-                    </label>
-                    <input 
-                      type="text" 
-                      required
-                      value={spConfig.filePath}
-                      onChange={(e) => setSpConfig(prev => ({ ...prev, filePath: e.target.value }))}
-                      placeholder="/Shared Documents/DHL_VoC_Master.xlsx"
-                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono text-slate-800 focus:bg-white focus:outline-hidden focus:border-emerald-500"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-4 pt-2">
-                    <div>
-                      <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                        Auto-Sync Schedule
-                      </label>
-                      <select
-                        value={spConfig.syncInterval}
-                        onChange={(e) => setSpConfig(prev => ({ ...prev, syncInterval: e.target.value as any }))}
-                        className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-800 focus:bg-white"
-                      >
-                        <option value="manual">Manual Export Only</option>
-                        <option value="15min">Every 15 Minutes</option>
-                        <option value="hourly">Hourly Auto-Sync</option>
-                        <option value="daily">Daily Master Refresh</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                        Background Sync Status
-                      </label>
-                      <div className="p-2.5 bg-slate-100 rounded-lg border border-slate-200 flex items-center justify-between">
-                        <span className="text-xs font-bold text-slate-700">Auto-Sync</span>
-                        <label className="relative inline-flex items-center cursor-pointer shrink-0">
-                          <input 
-                            type="checkbox" 
-                            checked={spConfig.autoSync} 
-                            onChange={(e) => setSpConfig(prev => ({ ...prev, autoSync: e.target.checked }))}
-                            className="sr-only peer"
-                          />
-                          <div className="w-9 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600"></div>
-                        </label>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
-                    <button
-                      type="button"
-                      onClick={handleTestSpConnection}
-                      disabled={spTesting}
-                      className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-lg border border-slate-200 transition-colors flex items-center gap-1.5 cursor-pointer"
-                    >
-                      {spTesting ? (
-                        <>
-                          <RefreshCw className="w-3.5 h-3.5 animate-spin text-emerald-600" />
-                          <span>Testing Endpoint...</span>
-                        </>
-                      ) : (
-                        <>
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>Test SharePoint Endpoint</span>
-                        </>
-                      )}
-                    </button>
-
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={handleSyncAndExportNow}
-                        className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
-                      >
-                        <FileSpreadsheet className="w-3.5 h-3.5" />
-                        <span>Export Master Excel Now</span>
-                      </button>
-
-                      <button
-                        type="submit"
-                        className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
-                      >
-                        <Save className="w-3.5 h-3.5 text-amber-400" />
-                        <span>Save Config</span>
-                      </button>
-                    </div>
-                  </div>
-                </form>
-
-                {spConfig.lastSyncTimestamp && (
-                  <div className="text-[10px] text-slate-400 text-right pt-1 font-mono">
-                    Last SharePoint verification: {spConfig.lastSyncTimestamp}
-                  </div>
-                )}
-              </div>
-
-              {/* POWER AUTOMATE WEBHOOK CARD */}
-              <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-5">
-                {paSavedMsg && (
-                  <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs font-bold flex items-center gap-2 animate-fade-in">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>Power Automate Webhook configuration saved!</span>
-                  </div>
-                )}
-
-                {paStatus && (
-                  <div className={`p-3 rounded-xl border text-xs font-semibold flex items-center gap-2 ${
-                    paStatus.success ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800'
-                  }`}>
-                    {paStatus.success ? <Zap className="w-4 h-4 text-emerald-600 shrink-0" /> : <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />}
-                    <span>{paStatus.message}</span>
-                  </div>
-                )}
-
-                <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                  <div className="space-y-1">
-                    <h3 className="font-extrabold text-slate-900 text-sm flex items-center gap-2">
-                      <Webhook className="w-4 h-4 text-sky-600" />
-                      Power Automate Webhook Trigger (Live SharePoint DB Sync)
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      Send HTTP POST payloads directly to Microsoft Power Automate to append/update rows in <code className="bg-slate-100 px-1 py-0.5 rounded font-mono text-slate-800">Voice Data.xlsx</code> on SharePoint.
-                    </p>
-                  </div>
-                  <span className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full flex items-center gap-1 border ${
-                    paConfig.webhookUrl ? 'bg-sky-50 text-sky-800 border-sky-200' : 'bg-slate-100 text-slate-600 border-slate-200'
-                  }`}>
-                    <Zap className="w-3 h-3 text-sky-600" />
-                    {paConfig.webhookUrl ? 'Webhook Configured' : 'Webhook Inactive'}
-                  </span>
-                </div>
-
-                <form onSubmit={handleSavePaConfig} className="space-y-4">
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1 flex items-center justify-between">
-                      <span>Power Automate HTTP POST Webhook URL</span>
-                      <span className="text-[10px] text-slate-400 font-normal lowercase font-mono">https://prod-*.southeastasia.logic.azure.com/...</span>
-                    </label>
-                    <input 
-                      type="url" 
-                      value={paConfig.webhookUrl}
-                      onChange={(e) => setPaConfig(prev => ({ ...prev, webhookUrl: e.target.value }))}
-                      placeholder="Paste your HTTP POST trigger URL generated by Power Automate flow..."
-                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono text-slate-800 focus:bg-white focus:outline-hidden focus:border-sky-500"
-                    />
-                  </div>
-
-                  <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
-                    <div className="space-y-0.5">
-                      <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                        <Zap className="w-3.5 h-3.5 text-amber-500" />
-                        Auto-Trigger Sync on Survey Edits & Uploads
-                      </span>
-                      <p className="text-[11px] text-slate-500">
-                        Automatically dispatch HTTP POST payloads when users edit survey status, comments, or upload Excel files.
-                      </p>
-                    </div>
-                    <label className="relative inline-flex items-center cursor-pointer shrink-0 ml-3">
-                      <input 
-                        type="checkbox" 
-                        checked={paConfig.autoSyncEnabled} 
-                        onChange={(e) => {
-                          const updated = { ...paConfig, autoSyncEnabled: e.target.checked };
-                          setPaConfig(updated);
-                          savePowerAutomateConfig(updated);
-                        }}
-                        className="sr-only peer"
-                      />
-                      <div className="w-9 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-sky-600"></div>
-                    </label>
-                  </div>
-
-                  <div className="pt-2 flex items-center justify-between gap-3 flex-wrap">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={handleTestPaWebhook}
-                        disabled={paTesting || !paConfig.webhookUrl}
-                        className="px-3.5 py-2 bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs font-bold rounded-lg border border-sky-200 transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                      >
-                        {paTesting ? (
-                          <>
-                            <RefreshCw className="w-3.5 h-3.5 animate-spin text-sky-600" />
-                            <span>Sending Ping...</span>
-                          </>
-                        ) : (
-                          <>
-                            <Send className="w-3.5 h-3.5 text-sky-600" />
-                            <span>Test Webhook Payload</span>
-                          </>
-                        )}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={handleSyncAllToPowerAutomate}
-                        disabled={paTesting || !paConfig.webhookUrl}
-                        className="px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold rounded-lg border border-emerald-200 transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                      >
-                        <Webhook className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Sync All Records ({records.length})</span>
-                      </button>
-                    </div>
-
-                    <button
-                      type="submit"
-                      className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs ml-auto"
-                    >
-                      <Save className="w-3.5 h-3.5 text-amber-400" />
-                      <span>Save Webhook URL</span>
-                    </button>
-                  </div>
-                </form>
-
-                {/* POWER AUTOMATE SETUP GUIDE ACCORDION */}
-                <div className="border border-slate-200 rounded-xl overflow-hidden bg-slate-50/50 mt-4">
-                  <button
-                    type="button"
-                    onClick={() => setShowGuide(!showGuide)}
-                    className="w-full p-3.5 bg-slate-100 hover:bg-slate-200/70 text-slate-800 text-xs font-bold flex items-center justify-between transition-colors cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Code className="w-4 h-4 text-sky-600" />
-                      Step-by-Step Microsoft Power Automate Setup & JSON Schema
-                    </span>
-                    {showGuide ? <ChevronUp className="w-4 h-4 text-slate-500" /> : <ChevronDown className="w-4 h-4 text-slate-500" />}
-                  </button>
-
-                  {showGuide && (
-                    <div className="p-4 space-y-4 text-xs text-slate-700 bg-white border-t border-slate-200">
-                      <ol className="list-decimal list-inside space-y-2.5 font-medium leading-relaxed">
-                        <li>
-                          Open <a href="https://make.powerautomate.com" target="_blank" rel="noreferrer" className="text-sky-600 underline font-bold">Microsoft Power Automate</a> in your DHL Office 365 account.
-                        </li>
-                        <li>
-                          Create a new <strong>Automated Cloud Flow</strong> or <strong>Instant Cloud Flow</strong>.
-                        </li>
-                        <li>
-                          Search for and select the trigger: <strong>"When an HTTP request is received"</strong>.
-                        </li>
-                        <li>
-                          In the trigger settings, click <strong>"Use sample payload to generate schema"</strong> and paste the schema below.
-                        </li>
-                        <li>
-                          Add an action step: <strong>Excel Online (Business) → "Add a row into a table"</strong> or <strong>"Update a row"</strong>.
-                        </li>
-                        <li>
-                          Select Site Location: <code className="bg-slate-100 px-1 py-0.5 rounded font-mono font-bold text-slate-800">https://dpdhl.sharepoint.com/teams/NetOpsPD</code>, Document Library: <code className="bg-slate-100 px-1 py-0.5 rounded font-mono font-bold text-slate-800">Shared Documents</code>, File: <code className="bg-slate-100 px-1 py-0.5 rounded font-mono font-bold text-slate-800">/General/30. Voice (ICCC)/Voice Data.xlsx</code>.
-                        </li>
-                        <li>
-                          Save the Flow, then copy the generated <strong>HTTP POST URL</strong> and paste it into the input field above!
-                        </li>
-                      </ol>
-
-                      {/* DLP POLICY TROUBLESHOOTING BOX */}
-                      <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl space-y-2">
-                        <span className="text-[11px] font-extrabold text-amber-900 uppercase tracking-wider flex items-center gap-1.5">
-                          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                          Fixing "Data Loss Prevention (DLP) Policy" Conflicts in Power Automate
-                        </span>
-                        <p className="text-[11px] text-amber-800 leading-relaxed font-medium">
-                          If DP DHL IT security blocks combining the <strong>HTTP Request Trigger</strong> (Non-business group) with <strong>Excel Online (Business)</strong>:
-                        </p>
-                        <ul className="list-disc list-inside text-[11px] text-amber-900 space-y-1 font-medium pl-1">
-                          <li><strong>Option A (Direct File Sync):</strong> Use the <strong>SharePoint Graph Integration</strong> tab in Superadmin Panel to directly upload/sync <code className="bg-amber-100 px-1 py-0.5 rounded">Voice Data.xlsx</code> via Microsoft 365 OAuth without needing Power Automate.</li>
-                          <li><strong>Option B (SharePoint Folder Flow):</strong> Change the Power Automate trigger to <strong>"When a file is created or modified in a folder (SharePoint / OneDrive for Business)"</strong> so both trigger and action stay strictly inside the <strong>Business DLP group</strong>.</li>
-                          <li><strong>Option C (DLP Exemption):</strong> Request your IT Power Platform Admin to assign the HTTP connector to the Business DLP Policy group for your environment.</li>
-                        </ul>
-                      </div>
-
-                      {/* JSON SCHEMA BOX */}
-                      <div className="pt-2">
-                        <div className="flex items-center justify-between mb-1.5">
-                          <span className="text-[11px] font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
-                            <Code className="w-3.5 h-3.5 text-sky-600" />
-                            Request Body JSON Schema for Power Automate
-                          </span>
-                          <button
-                            type="button"
-                            onClick={handleCopySchema}
-                            className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold rounded flex items-center gap-1 transition-colors cursor-pointer"
-                          >
-                            {copiedSchema ? (
-                              <>
-                                <Check className="w-3.5 h-3.5 text-emerald-600" />
-                                <span className="text-emerald-700">Copied!</span>
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="w-3.5 h-3.5 text-slate-500" />
-                                <span>Copy JSON Schema</span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-                        <pre className="p-3 bg-slate-900 text-slate-200 rounded-xl font-mono text-[10px] leading-snug overflow-x-auto max-h-48 border border-slate-800 shadow-inner">
-                          {JSON.stringify(POWER_AUTOMATE_JSON_SCHEMA, null, 2)}
-                        </pre>
-                      </div>
-                    </div>
-                  )}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => exportMasterExcelWorkbook(records, currentUser)}
+                  disabled={records.length === 0}
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-xs font-bold rounded-lg shadow-xs transition-all inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <Download className="w-4 h-4" />
+                  Download Excel file
+                </button>
               </div>
             </div>
           )}
@@ -1292,13 +592,6 @@ export default function SuperadminPanel({ onClose, records, currentUser, initial
                 </div>
               </div>
 
-              {resetSuccessMsg && (
-                <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs font-bold flex items-center gap-2 animate-fade-in shadow-2xs">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>{resetSuccessMsg}</span>
-                </div>
-              )}
-
               {/* Table of Database Records */}
               <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
                 <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/50">
@@ -1315,22 +608,6 @@ export default function SuperadminPanel({ onClose, records, currentUser, initial
                     </h3>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={isResettingData}
-                      onClick={handleTriggerResetData}
-                      className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs"
-                      title="Clear all data in Firebase and this system, keeping only sample data"
-                    >
-                      {isResettingData ? (
-                        <RefreshCw className="w-3.5 h-3.5 animate-spin text-rose-600" />
-                      ) : (
-                        <Trash2 className="w-3.5 h-3.5 text-rose-600" />
-                      )}
-                      <span>{isResettingData ? 'Resetting Data...' : 'Clear All & Keep Sample Data'}</span>
-                    </button>
-                  </div>
                 </div>
 
                 <div className="overflow-x-auto">
