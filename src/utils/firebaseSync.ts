@@ -15,6 +15,7 @@ import {
   SentimentType,
 } from '../types';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
+import { vaultGet, vaultSet, vaultDelete } from './localVault';
 
 const COLLEAGUE_STORAGE_KEY = 'dhl_voc_colleagues_v2';
 const SYSTEM_SETTINGS_KEY = 'dhl_system_settings_v1';
@@ -567,239 +568,155 @@ export async function saveSystemLoginSettings(
 }
 
 // =============================================================================
-// PRIVATE USER VOC SURVEY BUCKET (/users/{userId}/voc_records/{recordId})
+// PRIVATE USER VOC SURVEY BUCKET — LOCAL ONLY
+// Uploaded survey records stay in this browser's IndexedDB on this computer.
+// They are never written to Firestore or any other server.
 // =============================================================================
+function vocVaultKey(userId: string): string {
+  return `voc:${userId}`;
+}
+
+function topicVaultKey(userId: string): string {
+  return `topic:${userId}`;
+}
+
+function highlightsVaultKey(userId: string): string {
+  return `highlights:${userId}`;
+}
+
+type LocalVoCRecord = VoCRecord & { ownerId: string; updatedAt: string };
 
 /**
- * Fetches ONLY the signed-in user's private VoC records from /users/{userId}/voc_records.
- * Never reads another user's bucket or any shared collection.
+ * Prepares a record for local storage. Unlike the old cloud path, nothing is
+ * cut short and every column is kept; only the owner tag and timestamp are added.
  */
+function toLocalRecord(record: VoCRecord, userId: string): LocalVoCRecord {
+  const id = String(record.id ?? '').trim() || sanitizeFirestoreId(undefined, 'voc');
+  return {
+    ...JSON.parse(JSON.stringify(record)),
+    id,
+    ownerId: userId,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+/** Removes old browser-cache copies left by the previous cloud version. */
+function dropLegacyCache(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // ignore
+  }
+}
+
+/** Fetches ONLY the signed-in user's records from this computer. */
 export async function fetchVoCRecords(userId: string): Promise<VoCRecord[]> {
   if (!userId) return [];
-  const storageKey = getUserVoCStorageKey(userId);
-  const collectionPath = `users/${userId}/voc_records`;
+  dropLegacyCache(getUserVoCStorageKey(userId));
+  const stored = await vaultGet<LocalVoCRecord[]>(vocVaultKey(userId));
+  if (Array.isArray(stored)) return stored;
+  return copyOldCloudRecordsDown(userId);
+}
 
+/**
+ * One time only, for people who used the earlier cloud version: if this computer
+ * has no records yet, DOWNLOAD the ones previously saved in Firestore so they are
+ * not lost. This only reads; it never writes to or deletes from the cloud.
+ */
+async function copyOldCloudRecordsDown(userId: string): Promise<VoCRecord[]> {
+  let records: VoCRecord[] = [];
   try {
     const snap = await getDocs(collection(db, 'users', userId, 'voc_records'));
-    const records = snap.docs.map((d) => ({
-      ...(d.data() as VoCRecord),
-      id: d.id,
-      ownerId: userId,
-    }));
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(records));
-    } catch {
-      // ignore quota errors
-    }
-    return records;
+    records = snap.docs.map((d) => ({ ...(d.data() as VoCRecord), id: d.id }));
   } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, collectionPath);
+    console.warn('Could not read older cloud records (nothing was sent):', error);
+    return [];
   }
+  await vaultSet(vocVaultKey(userId), records);
+  return records;
 }
 
-/**
- * Saves or updates a single VoC record inside the user's private bucket.
- */
+/** Number of records currently stored on this computer (read back from disk). */
+export async function countVoCRecords(userId: string): Promise<number> {
+  return (await fetchVoCRecords(userId)).length;
+}
+
+/** Saves or updates a single record on this computer. */
 export async function saveVoCRecord(userId: string, record: VoCRecord): Promise<VoCRecord> {
   if (!userId) throw new Error('Cannot save VoC record without authenticated userId.');
-  const sanitized = sanitizeVoCRecordForBucket(record, userId);
-  const docPath = `users/${userId}/voc_records/${sanitized.id}`;
+  const local = toLocalRecord(record, userId);
+  const existing = await fetchVoCRecords(userId);
+  const idx = existing.findIndex((r) => r.id === local.id);
+  if (idx >= 0) existing[idx] = local;
+  else existing.push(local);
+  await vaultSet(vocVaultKey(userId), existing);
+  return local;
+}
 
-  try {
-    await setDoc(doc(db, 'users', userId, 'voc_records', sanitized.id), sanitized);
-
-    try {
-      const storageKey = getUserVoCStorageKey(userId);
-      const raw = localStorage.getItem(storageKey);
-      const existing: VoCRecord[] = raw ? JSON.parse(raw) : [];
-      const idx = existing.findIndex((r) => r.id === sanitized.id);
-      if (idx >= 0) existing[idx] = sanitized;
-      else existing.push(sanitized);
-      localStorage.setItem(storageKey, JSON.stringify(existing));
-    } catch {
-      // ignore localStorage errors
-    }
-
-    return sanitized;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, docPath);
-  }
+function dedupeById(records: VoCRecord[], userId: string): LocalVoCRecord[] {
+  const map = new Map<string, LocalVoCRecord>();
+  records.forEach((r) => {
+    const local = toLocalRecord(r, userId);
+    map.set(local.id, local);
+  });
+  return Array.from(map.values());
 }
 
 /**
- * Replaces the active user's private VoC bucket with the newly uploaded records.
- * Uses chunked batches (<= 400 ops) so large Excel uploads succeed reliably.
+ * Replaces the user's records with the uploaded ones in ONE local transaction:
+ * either all new records are saved, or the previous data stays as it was.
  */
 export async function batchSaveVoCRecords(userId: string, records: VoCRecord[]): Promise<VoCRecord[]> {
   if (!userId) throw new Error('Cannot save batch records without authenticated userId.');
-  const collectionPath = `users/${userId}/voc_records`;
-  const sanitizedList = records.map((r) => sanitizeVoCRecordForBucket(r, userId));
-
-  // Deduplicate by sanitized ID so we don't write the same doc twice in a batch
-  const dedupedMap = new Map<string, VoCRecord & { ownerId: string; updatedAt: string }>();
-  sanitizedList.forEach((r) => dedupedMap.set(r.id, r));
-  const uniqueSanitized = Array.from(dedupedMap.values());
-
-  try {
-    for (let i = 0; i < uniqueSanitized.length; i += MAX_BATCH_OPS) {
-      const chunk = uniqueSanitized.slice(i, i + MAX_BATCH_OPS);
-      const batch = writeBatch(db);
-      chunk.forEach((r) => {
-        batch.set(doc(db, 'users', userId, 'voc_records', r.id), r);
-      });
-      await batch.commit();
-    }
-
-    try {
-      localStorage.setItem(getUserVoCStorageKey(userId), JSON.stringify(uniqueSanitized));
-    } catch {
-      // ignore localStorage quota errors
-    }
-
-    return uniqueSanitized;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, collectionPath);
-  }
+  const unique = dedupeById(records, userId);
+  await vaultSet(vocVaultKey(userId), unique);
+  return unique;
 }
 
-/**
- * Appends/merges newly uploaded VoC records into ONLY the active user's private bucket.
- */
+/** Appends/merges uploaded records (same ID = updated) in one local transaction. */
 export async function appendVoCRecords(userId: string, newRecords: VoCRecord[]): Promise<VoCRecord[]> {
   if (!userId) throw new Error('Cannot append records without authenticated userId.');
-  const collectionPath = `users/${userId}/voc_records`;
-
   const existing = await fetchVoCRecords(userId);
-  const sanitizedNew = newRecords.map((r) => sanitizeVoCRecordForBucket(r, userId));
-
-  const dedupedNewMap = new Map<string, VoCRecord & { ownerId: string; updatedAt: string }>();
-  sanitizedNew.forEach((r) => dedupedNewMap.set(r.id, r));
-  const uniqueNew = Array.from(dedupedNewMap.values());
-
-  try {
-    for (let i = 0; i < uniqueNew.length; i += MAX_BATCH_OPS) {
-      const chunk = uniqueNew.slice(i, i + MAX_BATCH_OPS);
-      const batch = writeBatch(db);
-      chunk.forEach((r) => {
-        batch.set(doc(db, 'users', userId, 'voc_records', r.id), r);
-      });
-      await batch.commit();
-    }
-
-    const combinedMap = new Map<string, VoCRecord>();
-    existing.forEach((r) => combinedMap.set(r.id, r));
-    uniqueNew.forEach((r) => combinedMap.set(r.id, r));
-    const combined = Array.from(combinedMap.values());
-
-    try {
-      localStorage.setItem(getUserVoCStorageKey(userId), JSON.stringify(combined));
-    } catch {
-      // ignore localStorage errors
-    }
-
-    return combined;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, collectionPath);
-  }
+  const combinedMap = new Map<string, VoCRecord>();
+  existing.forEach((r) => combinedMap.set(r.id, r));
+  dedupeById(newRecords, userId).forEach((r) => combinedMap.set(r.id, r));
+  const combined = Array.from(combinedMap.values());
+  await vaultSet(vocVaultKey(userId), combined);
+  return combined;
 }
 
-/**
- * Deletes ALL VoC records inside ONLY the active user's private bucket.
- */
+/** Deletes ALL of the user's records from this computer. */
 export async function clearVoCRecords(userId: string): Promise<void> {
   if (!userId) return;
-  const collectionPath = `users/${userId}/voc_records`;
-
-  try {
-    const snap = await getDocs(collection(db, 'users', userId, 'voc_records'));
-    for (let i = 0; i < snap.docs.length; i += MAX_BATCH_OPS) {
-      const chunk = snap.docs.slice(i, i + MAX_BATCH_OPS);
-      const batch = writeBatch(db);
-      chunk.forEach((d) => batch.delete(d.ref));
-      await batch.commit();
-    }
-
-    try {
-      localStorage.removeItem(getUserVoCStorageKey(userId));
-    } catch {
-      // ignore
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, collectionPath);
-  }
+  // Store an empty list (not delete) so older cloud records are never pulled back in.
+  await vaultSet(vocVaultKey(userId), []);
+  dropLegacyCache(getUserVoCStorageKey(userId));
 }
 
-/**
- * Deletes specific VoC records from ONLY the active user's private bucket.
- */
+/** Deletes specific records from this computer. */
 export async function deleteVoCRecords(userId: string, ids: string[]): Promise<void> {
   if (!userId || !ids || ids.length === 0) return;
-  const collectionPath = `users/${userId}/voc_records`;
-
-  try {
-    const cleanIds = ids.map((id) => sanitizeFirestoreId(id, 'voc'));
-    for (let i = 0; i < cleanIds.length; i += MAX_BATCH_OPS) {
-      const chunk = cleanIds.slice(i, i + MAX_BATCH_OPS);
-      const batch = writeBatch(db);
-      chunk.forEach((id) => {
-        batch.delete(doc(db, 'users', userId, 'voc_records', id));
-      });
-      await batch.commit();
-    }
-
-    try {
-      const storageKey = getUserVoCStorageKey(userId);
-      const raw = localStorage.getItem(storageKey);
-      if (raw) {
-        const existing: VoCRecord[] = JSON.parse(raw);
-        const idSet = new Set([...ids, ...cleanIds]);
-        localStorage.setItem(storageKey, JSON.stringify(existing.filter((r) => !idSet.has(r.id))));
-      }
-    } catch {
-      // ignore
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, collectionPath);
-  }
+  const idSet = new Set(ids);
+  const existing = await fetchVoCRecords(userId);
+  await vaultSet(vocVaultKey(userId), existing.filter((r) => !idSet.has(r.id)));
 }
 
-/**
- * Explicitly loads sample demo records into ONLY the active user's private bucket.
- */
+/** Loads sample demo records into the user's local bucket. */
 export async function seedUserSampleData(
   userId: string,
   defaultSampleRecords: VoCRecord[]
 ): Promise<VoCRecord[]> {
   if (!userId) return [];
-  await clearVoCRecords(userId);
   return batchSaveVoCRecords(userId, defaultSampleRecords);
 }
 
 // =============================================================================
-// PRIVATE USER TEXT ANALYTICS BUCKET (/users/{userId}/topic_records & topic_highlights)
+// PRIVATE USER TEXT ANALYTICS BUCKET — LOCAL ONLY (IndexedDB on this computer)
 // =============================================================================
 export async function fetchTopicRecords(userId: string): Promise<TopicSentimentRecord[]> {
   if (!userId) return [];
-  const collectionPath = `users/${userId}/topic_records`;
-
-  try {
-    const snap = await getDocs(collection(db, 'users', userId, 'topic_records'));
-    const records = snap.docs.map((d) => ({
-      ...(d.data() as TopicSentimentRecord),
-      id: d.id,
-      ownerId: userId,
-    }));
-
-    try {
-      localStorage.setItem(getUserTopicStorageKey(userId), JSON.stringify(records));
-    } catch {
-      // ignore quota errors
-    }
-
-    return records;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, collectionPath);
-  }
+  const stored = await vaultGet<TopicSentimentRecord[]>(topicVaultKey(userId));
+  return Array.isArray(stored) ? stored : [];
 }
 
 export async function replaceTopicRecords(
@@ -807,72 +724,27 @@ export async function replaceTopicRecords(
   records: TopicSentimentRecord[]
 ): Promise<TopicSentimentRecord[]> {
   if (!userId) return [];
-  const collectionPath = `users/${userId}/topic_records`;
-
-  const sanitizedList = records.map((r) => sanitizeTopicRecordForBucket(r, userId));
-  const dedupedMap = new Map<string, TopicSentimentRecord & { ownerId: string }>();
-  sanitizedList.forEach((r) => dedupedMap.set(r.id, r));
-  const uniqueSanitized = Array.from(dedupedMap.values());
-
-  try {
-    // Delete existing docs that are no longer in the replaced set
-    const existingSnap = await getDocs(collection(db, 'users', userId, 'topic_records'));
-    const toDelete = existingSnap.docs.filter((d) => !dedupedMap.has(d.id));
-
-    for (let i = 0; i < toDelete.length; i += MAX_BATCH_OPS) {
-      const chunk = toDelete.slice(i, i + MAX_BATCH_OPS);
-      const batch = writeBatch(db);
-      chunk.forEach((d) => batch.delete(d.ref));
-      await batch.commit();
-    }
-
-    for (let i = 0; i < uniqueSanitized.length; i += MAX_BATCH_OPS) {
-      const chunk = uniqueSanitized.slice(i, i + MAX_BATCH_OPS);
-      const batch = writeBatch(db);
-      chunk.forEach((r) => {
-        batch.set(doc(db, 'users', userId, 'topic_records', r.id), r);
-      });
-      await batch.commit();
-    }
-
-    try {
-      localStorage.setItem(getUserTopicStorageKey(userId), JSON.stringify(uniqueSanitized));
-    } catch {
-      // ignore quota errors
-    }
-
-    return uniqueSanitized;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, collectionPath);
-  }
+  const map = new Map<string, TopicSentimentRecord & { ownerId: string }>();
+  records.forEach((r) => {
+    const copy = { ...JSON.parse(JSON.stringify(r)), ownerId: userId };
+    map.set(String(copy.id), copy);
+  });
+  const unique = Array.from(map.values());
+  await vaultSet(topicVaultKey(userId), unique);
+  return unique;
 }
 
 export async function fetchTopicHighlights(
   userId: string
 ): Promise<{ top3: TopicHighlightSummary[]; bottom3: TopicHighlightSummary[] } | null> {
   if (!userId) return null;
-  const docPath = `users/${userId}/topic_highlights/default`;
-
-  try {
-    const snap = await getDoc(doc(db, 'users', userId, 'topic_highlights', 'default'));
-    if (!snap.exists()) return null;
-    const data = snap.data() as {
-      top3?: TopicHighlightSummary[];
-      bottom3?: TopicHighlightSummary[];
-    };
-    if (Array.isArray(data.top3) && Array.isArray(data.bottom3)) {
-      const result = { top3: data.top3, bottom3: data.bottom3 };
-      try {
-        localStorage.setItem(getUserHighlightsStorageKey(userId), JSON.stringify(result));
-      } catch {
-        // ignore
-      }
-      return result;
-    }
-    return null;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, docPath);
+  const data = await vaultGet<{ top3?: TopicHighlightSummary[]; bottom3?: TopicHighlightSummary[] }>(
+    highlightsVaultKey(userId)
+  );
+  if (data && Array.isArray(data.top3) && Array.isArray(data.bottom3)) {
+    return { top3: data.top3, bottom3: data.bottom3 };
   }
+  return null;
 }
 
 export async function saveTopicHighlights(
@@ -880,25 +752,14 @@ export async function saveTopicHighlights(
   highlights: { top3: TopicHighlightSummary[]; bottom3: TopicHighlightSummary[] }
 ): Promise<void> {
   if (!userId) return;
-  const docPath = `users/${userId}/topic_highlights/default`;
-  const payload = {
-    ownerId: userId,
-    top3: JSON.parse(JSON.stringify((highlights.top3 || []).slice(0, 10))),
-    bottom3: JSON.parse(JSON.stringify((highlights.bottom3 || []).slice(0, 10))),
-    updatedAt: new Date().toISOString(),
-  };
-
+  await vaultSet(highlightsVaultKey(userId), JSON.parse(JSON.stringify(highlights)));
   try {
-    await setDoc(doc(db, 'users', userId, 'topic_highlights', 'default'), payload);
-    try {
-      localStorage.setItem(getUserHighlightsStorageKey(userId), JSON.stringify(highlights));
-    } catch {
-      // ignore
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, docPath);
+    localStorage.setItem(getUserHighlightsStorageKey(userId), JSON.stringify(highlights));
+  } catch {
+    // ignore
   }
 }
+
 
 // =============================================================================
 // ADMIN-MANAGED COLLEAGUE DIRECTORY (/colleagues/{colleagueId})
@@ -1024,6 +885,13 @@ export async function resetAllDataToSampleData(
 ): Promise<{ vocCount: number; colleagueCount: number }> {
   const saved = await seedUserSampleData(userId, sampleRecords);
   clearLegacySharedStorage();
+
+  try {
+    await vaultDelete(topicVaultKey(userId));
+    await vaultDelete(highlightsVaultKey(userId));
+  } catch {
+    // ignore
+  }
 
   try {
     localStorage.removeItem(getUserTopicStorageKey(userId));

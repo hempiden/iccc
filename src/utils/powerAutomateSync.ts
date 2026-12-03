@@ -10,6 +10,14 @@ export interface PowerAutomateConfig {
 
 const STORAGE_KEY = 'dhl_power_automate_config';
 
+/**
+ * Survey data is kept on this computer only (owner decision 2026-12-03).
+ * While this is true, nothing is ever posted to Power Automate or any webhook.
+ */
+export const POWER_AUTOMATE_DISABLED = true;
+export const POWER_AUTOMATE_DISABLED_MESSAGE =
+  'Power Automate sync is switched off: survey data stays on this computer only.';
+
 export function getPowerAutomateConfig(): PowerAutomateConfig {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -76,6 +84,9 @@ export async function sendPowerAutomatePayload(
   payload: any,
   overrideUrl?: string
 ): Promise<{ success: boolean; message: string }> {
+  if (POWER_AUTOMATE_DISABLED) {
+    return { success: false, message: POWER_AUTOMATE_DISABLED_MESSAGE };
+  }
   const config = getPowerAutomateConfig();
   const targetUrl = overrideUrl || config.webhookUrl;
 
