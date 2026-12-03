@@ -428,7 +428,7 @@ export default function ExcelUploader({ onRecordsLoaded, onAppendRecords, curren
 
           const comment = commentVal ? String(commentVal).trim() : 'No comment provided.';
           const actionDetailsRaw = actionDetailsVal ? String(actionDetailsVal).trim() : '';
-          const owner = ownerVal ? String(ownerVal).trim() : 'Rothana Art';
+          const owner = ownerVal ? String(ownerVal).trim() : '';
           const interaction = interactionVal ? String(interactionVal).trim() : undefined;
           const followUpComments = followUpCommentsVal ? String(followUpCommentsVal).trim() : undefined;
 
@@ -805,7 +805,7 @@ function CompletenessReport({ report }: { report: UploadReport }) {
   const filledLines: [string, number[]][] = [
     ['No readable score — set to 5', report.filled.score],
     ['Score outside 0–10 — capped', report.filled.scoreOutOfRange],
-    ['No owner — set to "Rothana Art"', report.filled.owner],
+    ['No owner — left unassigned', report.filled.owner],
     ['No comment — set to "No comment provided."', report.filled.comment],
     ['No transaction type — set to "Delivery by Courier"', report.filled.transaction],
   ];

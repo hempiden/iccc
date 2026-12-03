@@ -377,13 +377,13 @@ export default function CustomerDetail({
     const updatedRecord: VoCRecord = {
       ...record,
       status: editStatus,
-      owner: editOwner || 'Rothana Art',
+      owner: editOwner || record.owner || '',
       customSummary: editCustomSummary || undefined,
       actionSummary: editActionSummary || undefined,
       followUpComments: editFollowUpComments || undefined,
       timeline: editTimeline.map(t => ({
         ...t,
-        pic: editOwner || t.pic || 'Rothana Art',
+        pic: editOwner || t.pic || undefined,
         deadline: editDeadline || t.deadline || formatTargetDeadline(record.creationDate || record.responseDate),
         status: editStatus === 'Closed' ? 'Completed' : (t.status || editStatus || 'New')
       })),
@@ -924,7 +924,7 @@ ${editTimeline.map((t, idx) => `[${idx + 1}] ${t.timestamp} - ${t.action} (PIC: 
                 {/* 4. PIC Cell */}
                 <div className="col-span-1 p-3 border-r border-slate-200 flex items-center justify-center text-center bg-slate-50/20">
                   <span className="text-xs font-bold text-slate-800 break-words max-w-full leading-tight">
-                    {editOwner || record.owner || 'Rothana Art'}
+                    {editOwner || record.owner || 'Unassigned'}
                   </span>
                 </div>
 
