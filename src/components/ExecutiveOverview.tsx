@@ -39,6 +39,7 @@ export default function ExecutiveOverview({
 }: ExecutiveOverviewProps) {
   const [section, setSection] = useState<Section>('all');
   const [interval, setTrendInterval] = useState<TrendInterval>('monthly');
+  const [compareLastYear, setCompareLastYear] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement>(null);
@@ -69,7 +70,7 @@ export default function ExecutiveOverview({
     if (total === 0) return;
     setIsExporting(true);
     try {
-      const opts = { trendInterval: interval, showLastYear: Boolean(comparison?.hasLastYear) };
+      const opts = { trendInterval: interval, showLastYear: compareLastYear && Boolean(comparison?.hasLastYear) };
       if (mode === 'summary') await exportExecutiveSummarySlideToPowerPoint(records, undefined, currentUser, opts);
       else if (mode === 'transactions') await exportTransactionAnalyticsSlideToPowerPoint(records, undefined, currentUser);
       else await exportVoCToPowerPoint(records, undefined, currentUser, opts);
@@ -220,7 +221,7 @@ export default function ExecutiveOverview({
       {(section === 'all' || section === 'trends') && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <NpsGaugeCard className="lg:col-span-4" overall={overall} periodLabel={`${formatPeriod(period)} · ${total} responses`} />
-          <NpsTrendCard className="lg:col-span-8" buckets={trend} interval={interval} onInterval={setTrendInterval} />
+          <NpsTrendCard className="lg:col-span-8" buckets={trend} interval={interval} onInterval={setTrendInterval} compare={compareLastYear} onCompare={setCompareLastYear} />
           {trendSummary && <p className="sr-only">{trendSummary}</p>}
         </div>
       )}

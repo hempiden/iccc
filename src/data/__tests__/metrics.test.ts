@@ -87,6 +87,20 @@ describe('trendBuckets', () => {
     expect(b[1].n).toBe(0);
     expect(b[1].nps).toBeNull();
   });
+
+  it('shows at most the last 13 months, ending with the latest month', () => {
+    const b = trendBuckets([rec(10, '2017-02-20'), rec(9, '2025-01-05'), rec(2, '2026-12-03')], 'monthly');
+    expect(b).toHaveLength(13);
+    expect(b[0].fullLabel).toBe('Dec 2025');
+    expect(b[12].fullLabel).toBe('Dec 2026');
+  });
+
+  it('pairs each month with the same month last year', () => {
+    const b = trendBuckets([rec(10, '2025-03-01'), rec(0, '2025-03-02'), rec(10, '2026-03-10')], 'monthly');
+    const mar26 = b.find(x => x.fullLabel === 'Mar 2026')!;
+    expect(mar26.lastYear).toEqual({ label: 'Mar 2025', n: 2, nps: 0 });
+    expect(b[0].lastYear?.n).toBe(0);
+  });
 });
 
 describe('formatting', () => {

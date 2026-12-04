@@ -267,7 +267,12 @@ export interface TrendBucket extends NpsBreakdown {
   key: string;
   label: string;
   fullLabel: string;
+  /** The same month (or week) one year earlier; absent for the day-of-week view. */
+  lastYear?: { label: string; n: number; nps: number | null };
 }
+
+/** How many months the monthly trend shows, ending with the latest month that has data. */
+export const TREND_MONTHS = 13;
 
 function isoWeek(d: Date): { year: number; week: number } {
   const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
@@ -278,8 +283,9 @@ function isoWeek(d: Date): { year: number; week: number } {
 }
 
 /**
- * Responses grouped over time. Monthly: every month from the first to the last
- * response (empty months kept, so gaps show). Weekly: ISO weeks, the last 12 with
+ * Responses grouped over time. Monthly: the last 13 months ending with the
+ * latest month that has a response (fewer when the data is shorter; empty
+ * months kept, so gaps show), each with the same month a year earlier. Weekly: ISO weeks, the last 12 with
  * data range. Daily: day of the week (Mon–Sun) across the whole period.
  */
 export function trendBuckets(records: VoCRecord[], interval: TrendInterval): TrendBucket[] {
@@ -302,19 +308,27 @@ export function trendBuckets(records: VoCRecord[], interval: TrendInterval): Tre
   if (interval === 'monthly') {
     const start = first.getFullYear() * 12 + first.getMonth();
     const end = last.getFullYear() * 12 + last.getMonth();
-    const count = Math.min(36, end - start + 1);
+    const count = Math.min(TREND_MONTHS, end - start + 1);
     const from = end - count + 1;
-    const multiYear = first.getFullYear() !== last.getFullYear();
+    const byMonth = new Map<number, VoCRecord[]>();
+    dated.forEach(({ r, d }) => {
+      const k = d.getFullYear() * 12 + d.getMonth();
+      const list = byMonth.get(k);
+      if (list) list.push(r);
+      else byMonth.set(k, [r]);
+    });
+    const multiYear = Math.floor(from / 12) !== Math.floor(end / 12);
     return Array.from({ length: count }, (_, i) => {
       const abs = from + i;
       const y = Math.floor(abs / 12);
       const m = abs % 12;
-      const list = dated.filter(x => x.d.getFullYear() === y && x.d.getMonth() === m).map(x => x.r);
+      const prev = npsBreakdown(byMonth.get(abs - 12) ?? []);
       return {
         key: `${y}-${m}`,
         label: multiYear ? `${MONTHS[m]} ’${String(y).slice(-2)}` : MONTHS[m],
         fullLabel: `${MONTHS[m]} ${y}`,
-        ...npsBreakdown(list),
+        ...npsBreakdown(byMonth.get(abs) ?? []),
+        lastYear: { label: `${MONTHS[m]} ${y - 1}`, n: prev.n, nps: prev.nps },
       };
     });
   }
@@ -334,12 +348,19 @@ export function trendBuckets(records: VoCRecord[], interval: TrendInterval): Tre
     const end = new Date(start);
     end.setDate(end.getDate() + 7);
     const list = dated.filter(x => x.d >= start && x.d < end).map(x => x.r);
+    // 52 weeks earlier keeps the Monday start and the same week number
+    const prevStart = new Date(start);
+    prevStart.setDate(prevStart.getDate() - 364);
+    const prevEnd = new Date(prevStart);
+    prevEnd.setDate(prevEnd.getDate() + 7);
+    const prev = npsBreakdown(dated.filter(x => x.d >= prevStart && x.d < prevEnd).map(x => x.r));
     const w = isoWeek(start);
     return {
       key: `${w.year}-W${w.week}`,
       label: `W${w.week}`,
       fullLabel: `Week ${w.week} (from ${formatDay(start)})`,
       ...npsBreakdown(list),
+      lastYear: { label: `week from ${formatDay(prevStart)}`, n: prev.n, nps: prev.nps },
     };
   });
 }
