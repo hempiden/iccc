@@ -3,6 +3,7 @@ import { ChevronDown, Presentation } from 'lucide-react';
 import { VoCRecord, ActionOwner } from '../types';
 import { exportExecutiveSummarySlideToPowerPoint, exportVoCToPowerPoint, exportTransactionAnalyticsSlideToPowerPoint } from '../utils/pptxExport';
 import TransactionOverview from './TransactionOverview';
+import TransactionInsights from './TransactionInsights';
 import {
   average,
   dataPeriod,
@@ -234,6 +235,8 @@ export default function ExecutiveOverview({
           selectedTransactionFilter={selectedTransactionFilter}
         />
       )}
+
+      {(section === 'all' || section === 'transactions') && <TransactionInsights records={records} />}
     </div>
   );
 }
