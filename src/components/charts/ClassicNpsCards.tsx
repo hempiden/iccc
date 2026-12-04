@@ -87,17 +87,27 @@ export function NpsTrendCard({
   buckets,
   interval,
   onInterval,
+  compare,
+  onCompare,
   className = '',
 }: {
   buckets: TrendBucket[];
   interval: TrendInterval;
   onInterval: (i: TrendInterval) => void;
+  /** Draw last year's NPS for the same months (or weeks) as a dashed line. */
+  compare: boolean;
+  onCompare: (on: boolean) => void;
   className?: string;
 }) {
   const n = buckets.length;
+  const canCompare = interval !== 'daily' && buckets.some(b => b.lastYear !== undefined);
+  const lastYearHasData = buckets.some(b => (b.lastYear?.n ?? 0) > 0);
+  const showLastYear = compare && canCompare && lastYearHasData;
   const title = `${interval === 'monthly' ? 'Monthly' : interval === 'daily' ? 'Daily' : 'Weekly'} Sentiment & NPS Trends`;
 
-  const hasNegative = buckets.some(b => b.n > 0 && (b.nps ?? 0) < 0);
+  const hasNegative = buckets.some(
+    b => (b.n > 0 && (b.nps ?? 0) < 0) || (showLastYear && (b.lastYear?.n ?? 0) > 0 && (b.lastYear?.nps ?? 0) < 0),
+  );
   const yOf = (nps: number) => (hasNegative ? Math.max(0, Math.min(100, (nps + 100) / 2)) : Math.max(0, Math.min(100, nps)));
   const yTicks = [100, 80, 60, 40, 20, 0];
   const rightTicks = hasNegative ? [100, 60, 20, -20, -60, -100] : yTicks;
@@ -106,6 +116,15 @@ export function NpsTrendCard({
     .map((b, idx) => (b.n > 0 && b.nps !== null ? { idx, x: ((idx + 0.5) / n) * 100, y: yOf(b.nps), b } : null))
     .filter((p): p is NonNullable<typeof p> => p !== null);
   const line = points.map(p => `${(p.x * 10).toFixed(2)},${((100 - p.y) * 10).toFixed(2)}`).join(' ');
+  const lyPoints = showLastYear
+    ? buckets
+        .map((b, idx) => {
+          const ly = b.lastYear;
+          return ly && ly.n > 0 && ly.nps !== null ? { idx, x: ((idx + 0.5) / n) * 100, y: yOf(ly.nps), nps: ly.nps } : null;
+        })
+        .filter((p): p is NonNullable<typeof p> => p !== null)
+    : [];
+  const lyLine = lyPoints.map(p => `${(p.x * 10).toFixed(2)},${((100 - p.y) * 10).toFixed(2)}`).join(' ');
 
   const labelEvery = n <= 14;
 
@@ -113,7 +132,23 @@ export function NpsTrendCard({
     <section aria-label={title} className={`bg-white p-5 rounded-xl border border-slate-200 shadow-xs flex flex-col justify-between min-h-[300px] ${className}`}>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">{title}</h3>
-        <div role="group" aria-label="Group by" className="flex bg-slate-100 p-0.5 rounded-lg border border-slate-200/50 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-3 self-start sm:self-auto">
+        {canCompare && (
+          <label
+            className={`flex items-center gap-1.5 text-[11px] font-semibold select-none ${lastYearHasData ? 'text-slate-600 cursor-pointer' : 'text-slate-400 cursor-not-allowed'}`}
+            title={lastYearHasData ? undefined : 'No responses from a year earlier to compare with'}
+          >
+            <input
+              type="checkbox"
+              checked={showLastYear}
+              disabled={!lastYearHasData}
+              onChange={e => onCompare(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-slate-300 accent-slate-700 cursor-pointer disabled:cursor-not-allowed"
+            />
+            Compare last year
+          </label>
+        )}
+        <div role="group" aria-label="Group by" className="flex bg-slate-100 p-0.5 rounded-lg border border-slate-200/50">
           {INTERVALS.map(o => (
             <button
               key={o.id}
@@ -127,6 +162,7 @@ export function NpsTrendCard({
               {o.label}
             </button>
           ))}
+        </div>
         </div>
       </div>
 
@@ -157,11 +193,17 @@ export function NpsTrendCard({
                   const tip = b.n
                     ? `${b.fullLabel}: NPS ${formatNps(b.nps)}, ${b.n} responses. Promoters ${b.promoterPct.toFixed(1)}%, passives ${b.passivePct.toFixed(1)}%, detractors ${b.detractorPct.toFixed(1)}%`
                     : `${b.fullLabel}: no responses`;
+                  const lyTip =
+                    showLastYear && b.lastYear
+                      ? b.lastYear.n
+                        ? `Last year (${b.lastYear.label}): NPS ${formatNps(b.lastYear.nps)}, ${b.lastYear.n} responses`
+                        : `Last year (${b.lastYear.label}): no responses`
+                      : '';
                   return (
                     <div key={b.key} className="flex-1 min-w-0 h-full flex items-end justify-center relative group">
                       <div
                         tabIndex={0}
-                        aria-label={tip}
+                        aria-label={lyTip ? `${tip}. ${lyTip}` : tip}
                         className="w-[66%] max-w-[42px] h-full flex flex-col justify-end rounded-[3px] overflow-hidden bg-slate-50 border border-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                       >
                         {b.promoterPct > 0 && (
@@ -195,6 +237,11 @@ export function NpsTrendCard({
                           {b.fullLabel} ({b.n} survey{b.n === 1 ? '' : 's'})
                         </div>
                         <div className="text-center">{b.n ? `NPS ${formatNps(b.nps)}` : 'No responses'}</div>
+                        {lyTip && (
+                          <div className="text-center text-slate-300">
+                            {b.lastYear && b.lastYear.n ? `Last year ${formatNps(b.lastYear.nps)} (${b.lastYear.n})` : 'Last year: no responses'}
+                          </div>
+                        )}
                       </div>
                     </div>
                   );
@@ -202,6 +249,9 @@ export function NpsTrendCard({
               </div>
 
               <svg className="absolute inset-0 w-full h-full pointer-events-none z-20 overflow-visible" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden>
+                {lyPoints.length > 1 && (
+                  <polyline fill="none" stroke="#64748b" strokeWidth="1.8" strokeDasharray="5 4" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" points={lyLine} />
+                )}
                 {points.length > 1 && (
                   <>
                     <polyline fill="none" stroke="rgba(255,255,255,0.8)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" points={line} />
@@ -211,6 +261,13 @@ export function NpsTrendCard({
               </svg>
 
               <div className="absolute inset-0 pointer-events-none z-30" aria-hidden>
+                {lyPoints.map(p => (
+                  <div
+                    key={`ly-${p.idx}`}
+                    style={{ left: `${p.x}%`, bottom: `${p.y}%` }}
+                    className="absolute -translate-x-1/2 translate-y-1/2 w-2 h-2 rounded-full bg-slate-500 ring-2 ring-white"
+                  />
+                ))}
                 {points.map(p => (
                   <div key={p.idx} style={{ left: `${p.x}%`, bottom: `${p.y}%` }} className="absolute -translate-x-1/2 translate-y-1/2 flex flex-col items-center">
                     <span className="absolute bottom-full mb-1 px-1 py-px rounded bg-white/85 text-slate-900 text-[10px] font-extrabold leading-tight whitespace-nowrap shadow-2xs tabular-nums">
@@ -262,6 +319,15 @@ export function NpsTrendCard({
           </span>
           NPS Score (right axis)
         </span>
+        {showLastYear && (
+          <span className="flex items-center gap-1.5">
+            <span className="relative flex items-center justify-center w-5 h-2.5" aria-hidden>
+              <span className="absolute inset-x-0 border-t-2 border-dashed border-slate-500" />
+              <span className="relative w-2 h-2 rounded-full bg-slate-500 ring-2 ring-white" />
+            </span>
+            NPS last year
+          </span>
+        )}
       </div>
     </section>
   );
