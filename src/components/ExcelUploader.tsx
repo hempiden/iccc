@@ -2,7 +2,7 @@ import React, { useState, useRef } from 'react';
 import type { WorkBook } from 'xlsx';
 import { Upload, FileSpreadsheet, AlertCircle, CheckCircle, HelpCircle, Download, Database, MessageSquare } from 'lucide-react';
 import { VoCRecord, ActionOwner, VoCComment, TimelineEvent } from '../types';
-import { parseActionDetails, inferStatus, getNPSCategory, classifyTopic, analyzeSentiment, formatTargetDeadline } from '../utils/parser';
+import { parseActionDetails, inferStatus, statusFromLog, getNPSCategory, classifyTopic, analyzeSentiment, formatTargetDeadline } from '../utils/parser';
 import { mergeUploadedRecord, normaliseStatus } from '../data/caseWork';
 import { exportMasterExcelWorkbook } from '../utils/excelDatabase';
 import { fetchVoCRecords, fetchTopicRecords, replaceTopicRecords } from '../data/surveyStore';
@@ -483,7 +483,12 @@ export default function ExcelUploader({ onRecordsLoaded, onAppendRecords, curren
 
           // Status normalization
           const statusVal: 'New' | 'In Progress' | 'Completed' =
-            normaliseStatus(caseStatusVal) ?? inferStatus(timeline, actionDetailsRaw);
+            findValueByHeader(row, ['Case Status']) !== undefined
+              // Our own workspace backup: the team's saved status wins.
+              ? normaliseStatus(caseStatusVal) ?? inferStatus(timeline, actionDetailsRaw)
+              // Survey export: the latest status entry in the case log wins,
+              // so "Alert Escalated" after an earlier close stays open.
+              : statusFromLog(actionDetailsRaw) ?? normaliseStatus(caseStatusVal) ?? 'New';
           
           let sentiment: 'POSITIVE' | 'NEGATIVE' | 'NEUTRAL' | 'NO_OPINION' = 'NO_OPINION';
           if (sentimentVal) {
