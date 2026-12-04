@@ -1,8 +1,9 @@
-// Second row of the transaction section: what each score is made of, where
-// detractors cost the most, what moved in the last 12 months and what detractors
-// talk about. Same chart kit, palette and Chart / Table switch as the rest.
+// Second row of the transaction section: ONE card with four views — what each
+// score is made of, where detractors cost the most, what moved in the last 12
+// months and what detractors talk about. Same chart kit, palette and
+// Chart / Table switch as the rest.
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { VoCRecord } from '../types';
 import { LOW_SAMPLE, dataPeriod, formatDay, formatNps, formatPeriod, npsBreakdown, transactionStats } from '../data/metrics';
 import { detractorLift, detractorTopics, transactionChange } from '../data/transactionInsights';
@@ -19,12 +20,78 @@ function Label({ text }: { text: string }) {
   );
 }
 
+type ViewKey = 'mix' | 'lift' | 'change' | 'topics';
+const VIEWS: { key: ViewKey; label: string }[] = [
+  { key: 'mix', label: 'Score mix' },
+  { key: 'lift', label: 'NPS lift' },
+  { key: 'change', label: '12-month change' },
+  { key: 'topics', label: 'Detractor topics' },
+];
+const VIEW_KEY = 'voc-transaction-insights-view';
+
+function readView(): ViewKey {
+  try {
+    const v = localStorage.getItem(VIEW_KEY);
+    if (v && VIEWS.some(x => x.key === v)) return v as ViewKey;
+  } catch {
+    /* storage blocked: use the default */
+  }
+  return 'mix';
+}
+
+function ViewTabs({ value, onChange }: { value: ViewKey; onChange: (v: ViewKey) => void }) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const onKey = (e: React.KeyboardEvent, i: number) => {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const next = (i + step + VIEWS.length) % VIEWS.length;
+    onChange(VIEWS[next].key);
+    refs.current[next]?.focus();
+  };
+  return (
+    <div role="tablist" aria-label="Transaction view" className="flex gap-1 overflow-x-auto border-b border-slate-200 -mx-1 px-1">
+      {VIEWS.map((v, i) => {
+        const on = v.key === value;
+        return (
+          <button
+            key={v.key}
+            ref={el => {
+              refs.current[i] = el;
+            }}
+            type="button"
+            role="tab"
+            aria-selected={on}
+            tabIndex={on ? 0 : -1}
+            onClick={() => onChange(v.key)}
+            onKeyDown={e => onKey(e, i)}
+            className={`whitespace-nowrap px-3 py-2 -mb-px border-b-2 text-[13px] font-medium cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-slate-900 ${
+              on ? 'border-slate-900 text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            {v.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function TransactionInsights({ records }: { records: VoCRecord[] }) {
   const rows = useMemo(() => transactionStats(records).filter(r => r.n > 0), [records]);
   const lift = useMemo(() => detractorLift(records), [records]);
   const change = useMemo(() => transactionChange(records), [records]);
   const topics = useMemo(() => detractorTopics(records), [records]);
   const overall = useMemo(() => npsBreakdown(records), [records]);
+  const [view, setViewState] = useState<ViewKey>(readView);
+  const setView = (v: ViewKey) => {
+    setViewState(v);
+    try {
+      localStorage.setItem(VIEW_KEY, v);
+    } catch {
+      /* not saved: fine */
+    }
+  };
 
   const meta = `${formatPeriod(dataPeriod(records))} · ${records.length} responses`;
   const empty = records.length === 0 ? 'No responses in this period yet. Change the filters or upload a survey file.' : undefined;
@@ -78,10 +145,9 @@ export default function TransactionInsights({ records }: { records: VoCRecord[] 
     return { backgroundColor: `rgba(220, 38, 38, ${a})`, color: a > 0.5 ? '#fff' : '#0f172a' };
   };
 
-  return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5" id="voc-transaction-insights">
+  const cards: Record<ViewKey, React.ReactElement> = {
+    mix: (
       <ChartCard
-        className="lg:col-span-7"
         title="What makes up each transaction's score?"
         meta={meta}
         empty={empty}
@@ -143,35 +209,35 @@ export default function TransactionInsights({ records }: { records: VoCRecord[] 
           />
         }
       />
-
+    ),
+    lift: (
       <ChartCard
-        className="lg:col-span-5"
         title="Where would fewer detractors lift NPS most?"
         meta={meta}
         empty={empty || (lift.length === 0 ? 'No detractors in this period.' : undefined)}
         summary={liftSummary}
         chart={
           <>
-            <ul className="space-y-2.5">
-              {lift.map((l, i) => (
-                <li key={l.name} className="text-[13px]" title={`${l.detractors} detractors of ${l.n} responses`}>
-                  <div className="flex items-baseline justify-between gap-3">
-                    <span className="text-slate-700 line-clamp-2 leading-snug">
-                      <span className="text-slate-400 tabular-nums mr-1.5">{i + 1}</span>
-                      {l.name}
+            <ul className="space-y-2">
+              {lift.map((l, i) => {
+                const tip = `${l.name}: +${l.lift.toFixed(1)} NPS points (${l.detractors} detractors of ${l.n} responses)`;
+                return (
+                  <li key={l.name} className="flex items-center" title={tip}>
+                    <Label text={`${i + 1}. ${l.name}`} />
+                    <span className="flex-1 h-5 flex items-center" tabIndex={0} aria-label={tip}>
+                      <span
+                        aria-hidden
+                        className="h-3 rounded-[2px]"
+                        style={{ width: `${Math.max(1, (l.lift / maxLift) * 100)}%`, backgroundColor: PALETTE.detractor }}
+                      />
                     </span>
-                    <span className="shrink-0 tabular-nums font-semibold text-slate-900">
-                      +{l.lift.toFixed(1)} <span className="font-normal text-slate-500">pts</span>
+                    <span className="w-24 shrink-0 pl-3 text-right tabular-nums">
+                      <span className="text-[13px] font-semibold text-slate-900">+{l.lift.toFixed(1)} pts</span>
+                      <span className="block text-[11px] leading-tight text-slate-500">{l.detractors} detractors</span>
                     </span>
-                  </div>
-                  <div className="mt-1 flex items-center gap-2">
-                    <div className="flex-1 h-1.5 rounded-full bg-slate-100" aria-hidden>
-                      <div className="h-full rounded-full" style={{ width: `${(l.lift / maxLift) * 100}%`, backgroundColor: PALETTE.detractor }} />
-                    </div>
-                    <span className="w-28 shrink-0 text-right text-[11px] text-slate-500 tabular-nums">{l.detractors} detractors</span>
-                  </div>
-                </li>
-              ))}
+                  </li>
+                );
+              })}
             </ul>
             <p className="mt-4 text-[11px] text-slate-500">
               Points the overall NPS would gain if that transaction's detractors became passives. Big, busy transactions weigh most.
@@ -186,9 +252,9 @@ export default function TransactionInsights({ records }: { records: VoCRecord[] 
           />
         }
       />
-
+    ),
+    change: (
       <ChartCard
-        className="lg:col-span-5"
         title="Which transactions changed in the last 12 months?"
         meta={changeMeta}
         empty={
@@ -254,9 +320,9 @@ export default function TransactionInsights({ records }: { records: VoCRecord[] 
           />
         }
       />
-
+    ),
+    topics: (
       <ChartCard
-        className="lg:col-span-7"
         title="What do detractors talk about?"
         meta={`${meta} · ${topics.totalDetractors} detractors`}
         empty={empty || (topics.totalDetractors === 0 ? 'No detractors in this period.' : undefined)}
@@ -309,6 +375,13 @@ export default function TransactionInsights({ records }: { records: VoCRecord[] 
           </>
         }
       />
+    ),
+  };
+
+  const card = cards[view];
+  return (
+    <div id="voc-transaction-insights">
+      {React.cloneElement(card as React.ReactElement<any>, { tabs: <ViewTabs value={view} onChange={setView} /> })}
     </div>
   );
 }

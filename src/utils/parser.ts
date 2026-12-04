@@ -94,42 +94,95 @@ export function healRecordTimeline(record: VoCRecord): VoCRecord {
     });
   }
 
-  return {
+  return correctInferredStatus({
     ...record,
     timeline
-  };
+  });
+}
+
+type CaseStatus = 'New' | 'In Progress' | 'Completed';
+
+/** What one log entry says about the case's status, or null when it says nothing. */
+export function statusOfLogEntry(action: string): CaseStatus | null {
+  const a = action.toLowerCase();
+  const setTo = a.match(/status (?:set|changed) to:?\s*([a-z ]+)/);
+  if (setTo) {
+    const s = setTo[1].replace(/[^a-z]/g, '');
+    if (['completed', 'complete', 'closed', 'resolved', 'done'].some(w => s.startsWith(w))) return 'Completed';
+    if (['inprogress', 'pending', 'ongoing', 'escalated', 'working'].some(w => s.startsWith(w))) return 'In Progress';
+    if (['new', 'open', 'reopened'].some(w => s.startsWith(w))) return 'New';
+  }
+  if (/\b(alert|case) (closed|completed|resolved)\b/.test(a) || a.includes('case completed')) return 'Completed';
+  if (/\bescalat/.test(a)) return 'In Progress';
+  if (/\b(alert|case) (re-?opened)\b/.test(a)) return 'In Progress';
+  if (a.includes('case in progress') || a.includes('status: in progress')) return 'In Progress';
+  if (/\balert created\b/.test(a)) return 'New';
+  return null;
+}
+
+/** Log entries in the order they happened (timestamps when readable, else log order). */
+function entriesInOrder(rawText: string): string[] {
+  const events = parseActionDetails(rawText);
+  const withTime = events.map((e, i) => {
+    const t = Date.parse(e.timestamp.replace(' ', 'T'));
+    return { action: e.action, i, t: Number.isFinite(t) ? t : null };
+  });
+  if (withTime.every(e => e.t !== null)) {
+    withTime.sort((x, y) => (x.t as number) - (y.t as number) || x.i - y.i);
+  }
+  // One bracketed entry can hold several actions separated by ";".
+  return withTime.flatMap(e => e.action.split(';').map(s => s.trim()).filter(Boolean));
 }
 
 /**
- * Infers Case Status based on timeline content and log descriptions.
- * Defaults to 'New' unless explicitly marked closed/completed or in progress.
+ * The status the case log ends on: the LATEST entry that says something
+ * about status wins. An early "Alert Closed" followed by "Alert Escalated"
+ * or a new "Alert Created" means the case is open again.
+ * Returns null when the log never mentions status.
  */
-export function inferStatus(timeline: TimelineEvent[], rawText: string): 'New' | 'In Progress' | 'Completed' {
-  if (!rawText) return 'New';
-  
-  const lowerText = rawText.toLowerCase();
-  
-  // Check if closed alert keywords are in the recent logs
-  if (
-    lowerText.includes('alert closed') ||
-    lowerText.includes('case closed') ||
-    lowerText.includes('status set to closed') ||
-    lowerText.includes('status set to completed') ||
-    lowerText.includes('case completed')
-  ) {
-    return 'Completed';
+export function statusFromLog(rawText: string): CaseStatus | null {
+  if (!rawText) return null;
+  let status: CaseStatus | null = null;
+  for (const entry of entriesInOrder(rawText)) {
+    const s = statusOfLogEntry(entry);
+    if (s) status = s;
   }
-  
-  if (
-    lowerText.includes('status set to in progress') ||
-    lowerText.includes('case in progress') ||
-    lowerText.includes('status: in progress')
-  ) {
-    return 'In Progress';
-  }
-  
-  // Default to New
+  return status;
+}
+
+/**
+ * Infers Case Status from the case log. Defaults to 'New'.
+ */
+export function inferStatus(_timeline: TimelineEvent[], rawText: string): CaseStatus {
+  return statusFromLog(rawText) ?? 'New';
+}
+
+/**
+ * The rule used before 2026-12-04: any "alert closed" anywhere in the log
+ * meant Completed. Kept only to recognise records whose saved status came
+ * from that rule, so they can be corrected (see correctInferredStatus).
+ */
+function oldInferredStatus(rawText: string): CaseStatus {
+  const t = (rawText || '').toLowerCase();
+  if (['alert closed', 'case closed', 'status set to closed', 'status set to completed', 'case completed'].some(w => t.includes(w))) return 'Completed';
+  if (['status set to in progress', 'case in progress', 'status: in progress'].some(w => t.includes(w))) return 'In Progress';
   return 'New';
+}
+
+/**
+ * Fixes a saved record marked Completed only because the old rule saw an
+ * early "Alert Closed", while its log ends on an escalation or a new alert.
+ * Records the team worked on in the app (actions added to the timeline)
+ * keep the status they set.
+ */
+export function correctInferredStatus(record: VoCRecord): VoCRecord {
+  if (record.status !== 'Completed' || !record.actionDetailsRaw) return record;
+  if (oldInferredStatus(record.actionDetailsRaw) !== 'Completed') return record;
+  const fromLog = statusFromLog(record.actionDetailsRaw);
+  if (!fromLog || fromLog === 'Completed') return record;
+  const logEvents = parseActionDetails(record.actionDetailsRaw).length;
+  if ((record.timeline?.length ?? 0) > logEvents) return record;
+  return { ...record, status: fromLog };
 }
 
 /**

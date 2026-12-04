@@ -1,4 +1,5 @@
 import { VoCRecord } from '../types';
+import { parseActionDetails } from '../utils/parser';
 
 export type CaseStatus = VoCRecord['status'];
 
@@ -44,9 +45,17 @@ export function mergeUploadedRecord(
 ): VoCRecord {
   if (!existing || isWorkspaceBackup) return uploaded;
   const merged: VoCRecord = { ...uploaded };
+  // The case was closed here, but the new export's log has more entries and
+  // ends on an escalation or a new alert: it is open again.
+  const reopened =
+    existing.status === 'Completed' &&
+    uploaded.status !== 'Completed' &&
+    parseActionDetails(uploaded.actionDetailsRaw || '').length >
+      parseActionDetails(existing.actionDetailsRaw || '').length;
   for (const field of CASE_WORK_FIELDS) {
     const kept = existing[field];
     const hasKept = Array.isArray(kept) ? kept.length > 0 : kept !== undefined && kept !== null && kept !== '';
+    if (field === 'status' && reopened) continue;
     if (field === 'status' || hasKept) {
       (merged as any)[field] = kept;
     }

@@ -32,9 +32,11 @@ interface ChartCardProps {
   empty?: React.ReactNode;
   className?: string;
   children?: React.ReactNode;
+  /** Optional row under the header, e.g. a view switcher. */
+  tabs?: React.ReactNode;
 }
 
-export function ChartCard({ title, meta, actions, summary, chart, table, empty, className = '', children }: ChartCardProps) {
+export function ChartCard({ title, meta, actions, summary, chart, table, empty, className = '', children, tabs }: ChartCardProps) {
   const [view, setView] = useState<'chart' | 'table'>('chart');
   const headingId = useId();
   const hasToggle = Boolean(chart && table) && !empty;
@@ -73,6 +75,8 @@ export function ChartCard({ title, meta, actions, summary, chart, table, empty, 
           )}
         </div>
       </header>
+
+      {tabs && <div className="mt-4">{tabs}</div>}
 
       <div className="mt-5 flex-1 min-w-0">
         {empty ? (
