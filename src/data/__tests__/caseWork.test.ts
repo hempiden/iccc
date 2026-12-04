@@ -19,7 +19,7 @@ describe('normaliseStatus', () => {
 
 describe('mergeUploadedRecord', () => {
   const mine = base({ status: 'Completed', owner: 'Panha Chhun', deadline: '14 Nov', actionSummary: 'Called back' });
-  const fresh = base({ status: 'New', owner: 'Rothana Art', deadline: undefined, comment: 'updated text' });
+  const fresh = base({ status: 'New', owner: 'Sok Dara', deadline: undefined, comment: 'updated text' });
 
   it('keeps the team case work when the survey export is uploaded again', () => {
     const m = mergeUploadedRecord(mine, fresh, false);
@@ -32,7 +32,7 @@ describe('mergeUploadedRecord', () => {
 
   it('takes the file owner when nobody was assigned yet', () => {
     const m = mergeUploadedRecord(base({ owner: '' }), fresh, false);
-    expect(m.owner).toBe('Rothana Art');
+    expect(m.owner).toBe('Sok Dara');
   });
 
   it('restores everything from a workspace backup', () => {

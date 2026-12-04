@@ -8,7 +8,7 @@ const sampleRecordsRaw = [
     interaction: 'PNHGTW',
     comment: `To be honest it was my worst experience with DHL in my life promises was made and not kept i was driving up and down on my cost after i pay foe emergency express i am not happy i almost missed my flight regards.`,
     actionDetailsRaw: `[2026-04-10 09:00:00] Received and arranged remote booking on the same day.; [2026-04-11 10:00:00] Pickup unavailable due to weekend.; [2026-04-13 09:00:00] Pickup unavailable due to public holidays in Thailand.; [2026-04-14 09:00:00] Public holidays in Cambodia.; [2026-04-18 14:00:00] No inbound flights available to Cambodia.; [2026-04-20 08:30:00] Shipment arrived in Cambodia. Arranged urgent self-collection as requested by the customer. Shipment successfully self-collected.; [2026-04-21 16:30:00] Apologized for the inconvenience and thanked the customer for their feedback and understanding.;`,
-    owner: 'Rothana Art',
+    owner: 'ICCC Team',
     followUpComments: `Yes, DHL can contact me if clarification is needed *
 
 - Customer was extremely frustrated because of the weekend and holiday delays across Thailand and Cambodia during their urgent travel timeline. 
@@ -20,7 +20,7 @@ const sampleRecordsRaw = [
     interaction: 'PNHGTW',
     comment: `There are many wrong spelling in the address destination and the university name after I check it 2time with the staff. and now my document almost arrived in South Korea with the wrong spelling address.`,
     actionDetailsRaw: `[2026-03-10 10:00:00] 1. I have apologized to the customer for any inconvenience caused.; [2026-03-12 14:30:00] 2. I will share this feedback with the Retail Team Manager so they can investigate the case further and help improve our service quality and prevent this from happening again.;`,
-    owner: 'Rothana Art',
+    owner: 'ICCC Team',
     followUpComments: `Yes, DHL can contact me if clarification is needed *
 
 - Addressed address validation gaps. 
@@ -153,13 +153,13 @@ export const sampleRecords: VoCRecord[] = sampleRecordsRaw.map(r => {
   // Set deadlines and PICs for timeline if they match our specific cases
   if (r.id === '263437429') {
     timeline.forEach(ev => {
-      ev.pic = 'Rothana Art';
+      ev.pic = 'ICCC Team';
       ev.deadline = '23 Apr';
       ev.status = 'Completed';
     });
   } else if (r.id === '246896936') {
     timeline.forEach(ev => {
-      ev.pic = 'Rothana Art';
+      ev.pic = 'ICCC Team';
       ev.deadline = '15 Mar';
       ev.status = 'Completed';
     });
