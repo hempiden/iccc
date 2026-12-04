@@ -37,18 +37,6 @@ export const DEFAULT_INITIAL_COLLEAGUES: ActionOwner[] = [
     avatarUrl: 'https://api.dicebear.com/7.x/initials/svg?seed=Hempiden',
   },
   {
-    id: 'colleague-1',
-    username: 'rothana.art',
-    fullName: 'Rothana Art',
-    role: 'HoD',
-    department: 'ICCC Team',
-    phoneNumber: '+15551111111',
-    phoneNumbers: ['+15551111111'],
-    facility: 'All',
-    status: 'approved',
-    avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=80&fit=crop&q=80',
-  },
-  {
     id: 'colleague-2',
     username: 'panha.chhun',
     fullName: 'Panha Chhun',
@@ -344,13 +332,18 @@ function isCurrentUserBootstrappedAdmin(): boolean {
   );
 }
 
+/** Demo people who are not DHL staff; dropped even if an old copy is still saved. */
+const REMOVED_COLLEAGUE_USERNAMES = new Set(['rothana.art']);
+const withoutRemoved = (list: ActionOwner[]): ActionOwner[] =>
+  list.filter((c) => !REMOVED_COLLEAGUE_USERNAMES.has((c.username || '').toLowerCase()));
+
 export async function fetchColleagues(): Promise<ActionOwner[]> {
   // Only admins can list /colleagues (PII-isolated in firestore.rules)
   if (db && isCurrentUserBootstrappedAdmin()) {
     try {
       const snap = await getDocs(collection(db, 'colleagues'));
       if (!snap.empty) {
-        const list = snap.docs.map((d) => d.data() as ActionOwner);
+        const list = withoutRemoved(snap.docs.map((d) => d.data() as ActionOwner));
         localStorage.setItem(COLLEAGUE_STORAGE_KEY, JSON.stringify(list));
         return list;
       }
@@ -364,7 +357,7 @@ export async function fetchColleagues(): Promise<ActionOwner[]> {
     if (raw) {
       const parsed = JSON.parse(raw) as ActionOwner[];
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
+        return withoutRemoved(parsed);
       }
     }
     return DEFAULT_INITIAL_COLLEAGUES;

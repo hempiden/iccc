@@ -23,7 +23,6 @@ interface CustomerDetailProps {
 }
 
 const PRESET_ACTION_OWNERS: ActionOwner[] = [
-  { id: '1', username: 'rothana.art', fullName: 'Rothana Art', role: 'Customer Care Lead', department: 'ICCC Team', avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=80&fit=crop&q=80' },
   { id: '2', username: 'panha.chhun', fullName: 'Panha Chhun', role: 'Customs Clearance Agent', department: 'Clearance Operations', avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=80&fit=crop&q=80' },
   { id: '3', username: 'sreynich.kong', fullName: 'Sreynich Kong', role: 'Retail Supervisor', department: 'Counter Services', avatarUrl: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=80&fit=crop&q=80' },
   { id: '4', username: 'thida.sovann', fullName: 'Thida Sovann', role: 'Resolution Specialist', department: 'Escalations Team', avatarUrl: 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=80&fit=crop&q=80' }
@@ -55,7 +54,7 @@ const getPicEmail = (picName?: string, facility?: string, loadedColleagues: Acti
   if (colleague) {
     picEmail = `${colleague.username}@dhl.com`;
   } else {
-    // Generate a default email alias from the custom name (e.g., "Rothana Art" -> "rothana.art@dhl.com")
+    // Generate a default email alias from the custom name (e.g., "Sok Dara" -> "sok.dara@dhl.com")
     const cleanName = (picName || '').toLowerCase().trim().replace(/[^a-z0-9\s.-]/g, '').replace(/\s+/g, '.');
     picEmail = cleanName ? `${cleanName}@dhl.com` : '';
   }
@@ -227,15 +226,15 @@ export default function CustomerDetail({
     // 1. Curated premium summaries for preloaded cases
     if (id === '263437429') {
       return [
-        { timestamp: '10-14 Apr 2026', action: 'Delayed pickup & flight import due to Thai & Cambodian public holidays.', status: 'Completed', pic: 'Rothana Art' },
-        { timestamp: '20 Apr 2026', action: 'Arrived in Cambodia; arranged urgent counter self-collection.', status: 'Completed', pic: 'Rothana Art' },
-        { timestamp: '21 Apr 2026', action: 'Shared apology for delays and thanked customer for understanding.', status: 'Completed', pic: 'Rothana Art' }
+        { timestamp: '10-14 Apr 2026', action: 'Delayed pickup & flight import due to Thai & Cambodian public holidays.', status: 'Completed', pic: 'ICCC Team' },
+        { timestamp: '20 Apr 2026', action: 'Arrived in Cambodia; arranged urgent counter self-collection.', status: 'Completed', pic: 'ICCC Team' },
+        { timestamp: '21 Apr 2026', action: 'Shared apology for delays and thanked customer for understanding.', status: 'Completed', pic: 'ICCC Team' }
       ];
     }
     if (id === '246896936') {
       return [
-        { timestamp: '10 Mar 2026', action: 'Standard apology shared with customer for address spelling errors.', status: 'Completed', pic: 'Rothana Art' },
-        { timestamp: '12 Mar 2026', action: 'Escalated to Retail Team Manager to prevent destination misspelling recurrences.', status: 'Completed', pic: 'Rothana Art' }
+        { timestamp: '10 Mar 2026', action: 'Standard apology shared with customer for address spelling errors.', status: 'Completed', pic: 'ICCC Team' },
+        { timestamp: '12 Mar 2026', action: 'Escalated to Retail Team Manager to prevent destination misspelling recurrences.', status: 'Completed', pic: 'ICCC Team' }
       ];
     }
     if (id === '281681709') {
@@ -1163,7 +1162,7 @@ ${editTimeline.map((t, idx) => `[${idx + 1}] ${t.timestamp} - ${t.action} (PIC: 
                     <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Full Name</label>
                     <input
                       type="text"
-                      placeholder="e.g. Rothana Art"
+                      placeholder="e.g. Sok Dara"
                       value={regFullName}
                       onChange={(e) => setRegFullName(e.target.value)}
                       required
@@ -1174,7 +1173,7 @@ ${editTimeline.map((t, idx) => `[${idx + 1}] ${t.timestamp} - ${t.action} (PIC: 
                     <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Username / Email Alias</label>
                     <input
                       type="text"
-                      placeholder="e.g. rothana.art"
+                      placeholder="e.g. sok.dara"
                       value={regUsername}
                       onChange={(e) => setRegUsername(e.target.value)}
                       required
@@ -1343,7 +1342,7 @@ ${editTimeline.map((t, idx) => `[${idx + 1}] ${t.timestamp} - ${t.action} (PIC: 
                       type="text"
                       value={editOwner}
                       onChange={(e) => setEditOwner(e.target.value)}
-                      placeholder="e.g. Rothana Art"
+                      placeholder="e.g. Sok Dara"
                       disabled={!hasEditPermission}
                       className="w-full p-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-hidden disabled:opacity-60 disabled:cursor-not-allowed font-medium text-slate-800"
                     />
