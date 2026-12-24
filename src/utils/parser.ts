@@ -403,6 +403,9 @@ export function surveyOfFacility(facility: string | undefined | null): SurveyCha
 
 export const FACILITY_OTHER = 'Other';
 
+/** The facilities that get a chip in the Case CRM slicer, in this order (Piden, 2026-12-24). */
+export const FACILITY_CHIPS = ['PNHASC', 'PNHSVC', 'PNHGTW', 'PNHSRP'];
+
 /**
  * A response's Interaction Facility as shown in the slicer. Only Phnom Penh
  * facilities (PNH…) are under the team's control, so each gets its own chip;
