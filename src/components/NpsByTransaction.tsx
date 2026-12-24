@@ -276,12 +276,14 @@ export function NpsMixLineChart({ rows, selected, onSelect, lastYear }: ChartPro
 
 interface CardProps {
   records: VoCRecord[];
+  /** The same filters over every date, for the last-year line. */
+  history?: VoCRecord[];
   selected?: string | null;
   onSelect?: (name: string | null) => void;
 }
 
-export default function NpsByTransaction({ records, selected, onSelect }: CardProps) {
-  const yoy = useMemo(() => transactionYearOnYear(records), [records]);
+export default function NpsByTransaction({ records, history, selected, onSelect }: CardProps) {
+  const yoy = useMemo(() => transactionYearOnYear(records, history), [records, history]);
   const [compare, setCompare] = React.useState(true);
   const showLy = compare && yoy !== null;
   const shown = showLy ? yoy.current : records;

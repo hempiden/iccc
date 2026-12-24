@@ -272,17 +272,19 @@ export interface TransactionYearOnYear {
   lastYear: Map<string, { n: number; nps: number | null }>;
 }
 
-export function transactionYearOnYear(records: VoCRecord[]): TransactionYearOnYear | null {
-  const dated = records
-    .map(r => ({ r, d: responseDate(r) }))
-    .filter((x): x is { r: VoCRecord; d: Date } => x.d !== null);
+/** `history` = the same responses over every date, so the same days last year are found even outside the shown window. */
+export function transactionYearOnYear(records: VoCRecord[], history?: VoCRecord[]): TransactionYearOnYear | null {
+  const dated = datedList(records);
   if (dated.length === 0) return null;
   const asOf = new Date(Math.max(...dated.map(x => x.d.getTime())));
   const year = asOf.getFullYear();
   const dayKey = (d: Date) => d.getMonth() * 100 + d.getDate();
   const limit = dayKey(asOf);
   const current = dated.filter(x => x.d.getFullYear() === year).map(x => x.r);
-  const prev = dated.filter(x => x.d.getFullYear() === year - 1 && dayKey(x.d) <= limit).map(x => x.r);
+  const firstNow = Math.min(...dated.filter(x => x.d.getFullYear() === year).map(x => dayKey(x.d)));
+  const prev = (history ? datedList(history) : dated)
+    .filter(x => x.d.getFullYear() === year - 1 && dayKey(x.d) <= limit && (!history || dayKey(x.d) >= firstNow))
+    .map(x => x.r);
   if (prev.length === 0) return null;
   const lastYear = new Map<string, { n: number; nps: number | null }>();
   transactionStats(prev).forEach(r => lastYear.set(r.name, { n: r.n, nps: r.nps }));

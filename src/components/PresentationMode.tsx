@@ -315,7 +315,7 @@ export default function PresentationMode({ records, allRecords, userId, currentU
           {slide.kind === 'summary' && (
             <ExecutiveOverview records={summaryRecords} allRecords={allRecords} historyRecords={records} currentUser={currentUser} section="trends" presenting />
           )}
-          {slide.kind === 'transactions' && <NpsByTransaction records={pageRecords} />}
+          {slide.kind === 'transactions' && <NpsByTransaction records={pageRecords} history={records} />}
 
           {slide.kind === 'topics' && <TextAnalyticsDashboard userId={userId} vocRecords={pageRecords} slideOnly />}
           {slide.kind === 'case' && (

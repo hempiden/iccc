@@ -258,7 +258,7 @@ export default function ExecutiveOverview({
       )}
 
       {(section === 'all' || section === 'transactions') && (
-        <NpsByTransaction records={records} selected={selectedTransactionFilter} onSelect={onSelectTransactionFilter} />
+        <NpsByTransaction records={records} history={historyRecords} selected={selectedTransactionFilter} onSelect={onSelectTransactionFilter} />
       )}
 
       {(section === 'all' || section === 'transactions') && (
