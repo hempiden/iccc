@@ -39,3 +39,22 @@ describe('present cases by date', () => {
     expect(lastDays(cases, 7)).toEqual(['2026-12-13', '2026-12-19']);
   });
 });
+
+import { sliceRecords, NO_SLIDE_FILTER } from '../presentCases';
+
+describe('facility slide slicers', () => {
+  const r = (id: string, interaction: string, likelihood: number, responseDate: string) =>
+    ({ id, interaction, likelihood, responseDate, comment: '' }) as unknown as import('../../types').VoCRecord;
+  const rows = [r('a', 'PNHSVC', 9, '2026-12-01'), r('b', 'PNHASC', 3, '2026-12-10'), r('c', 'PNHSVC', 7, '2026-12-19'), r('d', 'BKKHUB', 2, '2026-12-19')];
+
+  it('passes everything with no slicer set', () => {
+    expect(sliceRecords(rows, NO_SLIDE_FILTER)).toHaveLength(4);
+  });
+
+  it('combines facility, date and NPS category', () => {
+    expect(sliceRecords(rows, { ...NO_SLIDE_FILTER, facility: 'PNHSVC' }).map(x => x.id)).toEqual(['a', 'c']);
+    expect(sliceRecords(rows, { ...NO_SLIDE_FILTER, facility: 'Other' }).map(x => x.id)).toEqual(['d']);
+    expect(sliceRecords(rows, { ...NO_SLIDE_FILTER, groups: ['Detractor'], from: '2026-12-15' }).map(x => x.id)).toEqual(['d']);
+    expect(sliceRecords(rows, { facility: 'PNHSVC', from: '2026-12-05', to: '', groups: ['Passive'] }).map(x => x.id)).toEqual(['c']);
+  });
+});

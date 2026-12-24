@@ -9,8 +9,9 @@ import { TextAnalyticsDashboard } from './TextAnalyticsDashboard';
 import VocMatrixSlide from './VocMatrixSlide';
 import FitToScreen from './FitToScreen';
 import PresentCasePicker from './PresentCasePicker';
+import FacilitySlicer from './FacilitySlicer';
 import { getUserPresentationKey } from '../data/storageKeys';
-import { PresentChoice, presentedCases, readChoice } from '../utils/presentCases';
+import { NO_SLIDE_FILTER, PresentChoice, SlideFilter, presentedCases, readChoice, sliceRecords } from '../utils/presentCases';
 
 interface PresentationModeProps {
   /** The responses the dashboard is showing (same period and channel filters). */
@@ -57,6 +58,11 @@ export default function PresentationMode({ records, allRecords, userId, currentU
     if (cases.length === 0) list.push({ kind: 'case', title: 'Detail VOC', record: null as unknown as VoCRecord, caseNumber: 0, caseCount: 0 });
     return list;
   }, [cases]);
+
+  // Slicers on the "NPS by facility" slide (ticked cases when any, else every response).
+  const [slideFilter, setSlideFilter] = useState<SlideFilter>(NO_SLIDE_FILTER);
+  const facilityBase = cases.length ? cases : records;
+  const facilityRecords = useMemo(() => sliceRecords(facilityBase, slideFilter), [facilityBase, slideFilter]);
 
   const [index, setIndex] = useState(0);
   const last = slides.length - 1;
@@ -224,8 +230,18 @@ export default function PresentationMode({ records, allRecords, userId, currentU
       <div ref={bodyRef} className="flex-1 min-h-0 p-3 sm:p-4">
         {slide.kind === 'facility' ? (
           // Charts on top, the survey list scrolls inside the screen below them.
-          <div className="h-full max-w-[1600px] mx-auto">
-            <PowerBiMirror records={cases.length ? cases : records} currentUser={currentUser} onSelectRecord={openCase} fillHeight />
+          <div className="h-full max-w-[1600px] mx-auto flex flex-col">
+            <FacilitySlicer records={facilityBase} value={slideFilter} onChange={setSlideFilter} />
+            <div className="flex-1 min-h-0">
+              {facilityRecords.length ? (
+                <PowerBiMirror records={facilityRecords} currentUser={currentUser} onSelectRecord={openCase} fillHeight />
+              ) : (
+                <div className="h-full flex flex-col items-center justify-center gap-2 bg-white border border-slate-200 rounded-xl text-sm text-slate-600">
+                  No responses match these filters.
+                  <button type="button" onClick={() => setSlideFilter(NO_SLIDE_FILTER)} className="font-semibold text-slate-900 underline cursor-pointer">Clear filters</button>
+                </div>
+              )}
+            </div>
           </div>
         ) : slide.kind === 'drivers' ? (
           // Many driver tables: normal text size, scroll down the page instead of shrinking.
