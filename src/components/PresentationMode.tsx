@@ -225,7 +225,7 @@ export default function PresentationMode({ records, allRecords, userId, currentU
         {slide.kind === 'facility' ? (
           // Charts on top, the survey list scrolls inside the screen below them.
           <div className="h-full max-w-[1600px] mx-auto">
-            <PowerBiMirror records={records} currentUser={currentUser} onSelectRecord={openCase} fillHeight />
+            <PowerBiMirror records={cases.length ? cases : records} currentUser={currentUser} onSelectRecord={openCase} fillHeight />
           </div>
         ) : slide.kind === 'drivers' ? (
           // Many driver tables: normal text size, scroll down the page instead of shrinking.
