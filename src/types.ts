@@ -57,6 +57,7 @@ export interface VoCRecord {
   momentOfTruthName?: string;
   transactionName?: string;
   easeOfUse?: number;
+  drivers?: Record<string, number>; // Key driver scores 0–10 by Excel column ("Agent knowledge", "Website" …)
   responseDate?: string;
   creationDate?: string;
   customerName?: string;

@@ -5,6 +5,7 @@ import { exportExecutiveSummarySlideToPowerPoint, exportVoCToPowerPoint, exportT
 import TransactionOverview from './TransactionOverview';
 import TransactionInsights from './TransactionInsights';
 import NpsByTransaction from './NpsByTransaction';
+import DriverScores from './DriverScores';
 import {
   average,
   dataPeriod,
@@ -30,7 +31,7 @@ interface ExecutiveOverviewProps {
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-type Section = 'all' | 'trends' | 'transactions';
+type Section = 'all' | 'trends' | 'transactions' | 'drivers';
 
 export default function ExecutiveOverview({
   records,
@@ -101,6 +102,7 @@ export default function ExecutiveOverview({
     { id: 'all', label: 'Overview' },
     { id: 'trends', label: 'Trends' },
     { id: 'transactions', label: 'By transaction' },
+    { id: 'drivers', label: 'Key drivers' },
   ];
 
   const trendSummary = (() => {
@@ -242,6 +244,8 @@ export default function ExecutiveOverview({
       )}
 
       {(section === 'all' || section === 'transactions') && <TransactionInsights records={records} />}
+
+      {(section === 'all' || section === 'drivers') && <DriverScores records={records} />}
     </div>
   );
 }
