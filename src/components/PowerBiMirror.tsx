@@ -182,19 +182,30 @@ export default function PowerBiMirror({
       };
     });
   };
-  const initialMapped = useMemo(() => mapRecords(records), [records]);
+  // "First Call only" switch: the weekly charts (and the log they filter) count only that channel.
+  const [firstCallOnly, setFirstCallOnly] = useState<boolean>(() => {
+    try { return localStorage.getItem('voc_first_call_only') === '1'; } catch { return false; }
+  });
+  const toggleFirstCall = (on: boolean) => {
+    setFirstCallOnly(on);
+    try { localStorage.setItem('voc_first_call_only', on ? '1' : '0'); } catch { /* private mode */ }
+  };
+  const isFirstCall = (r: VoCRecord) => (r.responseFeedbackChannel || '').toLowerCase().includes('first call');
+  const firstCallCount = useMemo(() => records.filter(isFirstCall).length, [records]);
+  const chartRecords = useMemo(() => (firstCallOnly ? records.filter(isFirstCall) : records), [records, firstCallOnly]);
+  const initialMapped = useMemo(() => mapRecords(chartRecords), [chartRecords]);
   const listMapped = useMemo(() => (listRecords ? mapRecords(listRecords) : null), [listRecords]);
   // Same week number one year earlier, per survey: { 'SVC|2026-W47': 9 }.
   const lastYearCounts = useMemo(() => {
     if (!compareRecords) return null;
     const m = new Map<string, number>();
-    mapRecords(compareRecords).forEach(r => {
+    mapRecords(firstCallOnly ? compareRecords.filter(isFirstCall) : compareRecords).forEach(r => {
       if (!r.weekKey || !r.channel) return;
       const k = `${r.channel}|${r.year + 1}-W${String(r.week).padStart(2, '0')}`;
       m.set(k, (m.get(k) || 0) + 1);
     });
     return m;
-  }, [compareRecords]);
+  }, [compareRecords, firstCallOnly]);
 
   // --- Dynamic Latest 6 Weeks Computation directly from actual records ---
   const latest6WeeksKeys = useMemo(() => {
@@ -488,6 +499,7 @@ export default function PowerBiMirror({
               {latest6WeeksKeys.length > 0
                 ? `Latest ${latest6WeeksKeys.length} week${latest6WeeksKeys.length === 1 ? '' : 's'} with responses (${displayedYearsLabel.replace(' WEEK', '')}) ${chartsOnly ? '· point at a bar segment for its numbers' : '· select a bar segment to filter the log below'}`
                 : 'No dated responses yet'}
+              {firstCallOnly ? ' · First Call channel only' : ''}
               
             </p>
             {noFacilityCount > 0 && (
@@ -497,6 +509,25 @@ export default function PowerBiMirror({
             )}
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+            <label
+              className="inline-flex items-center gap-2 cursor-pointer select-none pr-3 mr-1 border-r border-slate-200"
+              title={firstCallCount ? 'Count only responses whose Response Feedback Channel is First Call' : 'No First Call responses in the uploaded data'}
+            >
+              <span className="relative inline-flex">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  className="peer sr-only"
+                  checked={firstCallOnly}
+                  onChange={e => toggleFirstCall(e.target.checked)}
+                  aria-label="Show First Call channel only"
+                />
+                <span className="w-8 h-[18px] rounded-full bg-slate-300 peer-checked:bg-[#CC0000] transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-offset-1 peer-focus-visible:ring-slate-500" />
+                <span className="absolute top-[2px] left-[2px] w-[14px] h-[14px] rounded-full bg-white shadow transition-transform peer-checked:translate-x-[14px]" />
+              </span>
+              <span className="font-medium text-slate-700">First Call only</span>
+              <span className="text-slate-400">({firstCallCount})</span>
+            </label>
             {[
               { c: '#7CBE34', l: 'Promoters' },
               { c: '#FFCC00', l: 'Passives' },
