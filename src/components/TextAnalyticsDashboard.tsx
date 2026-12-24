@@ -73,9 +73,14 @@ interface TextAnalyticsDashboardProps {
   onBackToVoC?: () => void;
   /** Opens the shared Upload Center (both survey files are uploaded there). */
   onOpenUpload?: () => void;
+  /** Which tab is shown; given by the page address so a link opens the same tab. */
+  tab?: AnalyticsTab;
+  onTabChange?: (tab: AnalyticsTab) => void;
 }
 
-export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ userId, vocRecords, onBackToVoC, onOpenUpload }) => {
+type AnalyticsTab = 'top_bottom' | 'summary' | 'iccc' | 'upload';
+
+export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ userId, vocRecords, onBackToVoC, onOpenUpload, tab: tabProp, onTabChange }) => {
   const topicStorageKey = getUserTopicStorageKey(userId);
   const highlightsStorageKey = getUserHighlightsStorageKey(userId);
   const startDateStorageKey = getUserDateFilterKey(userId, 'start');
@@ -292,7 +297,12 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
     (!startDate || startDate <= minDate) && (!endDate || endDate >= maxDate)
   );
 
-  const [activeTab, setActiveTab] = useState<'top_bottom' | 'summary' | 'iccc' | 'upload'>('top_bottom');
+  const [ownTab, setOwnTab] = useState<AnalyticsTab>(tabProp ?? 'top_bottom');
+  const activeTab = tabProp ?? ownTab;
+  const setActiveTab = (t: AnalyticsTab) => {
+    setOwnTab(t);
+    onTabChange?.(t);
+  };
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSentiment, setSelectedSentiment] = useState<string>('ALL');
   const [selectedParentTopic, setSelectedParentTopic] = useState<string | null>(null);
@@ -2736,7 +2746,7 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
                   onClick={() => {
                     setSelectedParentTopic(topic);
                     setSelectedSentiment(isPositiveType ? 'POSITIVE' : 'NEGATIVE');
-                    setActiveTab('raw_feed');
+                    setActiveTab('top_bottom');
                     setSelectedHighlightDetail(null);
                   }}
                   className="text-xs font-bold text-indigo-600 hover:text-indigo-800 hover:underline flex items-center gap-1"

@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useMemo, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { 
   FileSpreadsheet, MessageSquare, ShieldAlert, Shield, Award, Sparkles, 
   RefreshCw, RotateCcw, Truck, HelpCircle, User, Users, Activity, TrendingUp, Calendar, LogOut,
-  Presentation, Bell, Mail, Database, Upload, Lock
+  Presentation, Bell, Mail, Database, Upload, Lock, Link2, Check, X
 } from 'lucide-react';
 import { VoCRecord, ActionOwner } from './types';
 import { sampleRecords } from './sampleData';
@@ -30,7 +30,8 @@ import { ensureUserProfile, findColleagueByPhoneNumber } from './services/accoun
 import { fetchVoCRecords, saveVoCRecord, batchSaveVoCRecords, appendVoCRecords, seedUserSampleData, deleteVoCRecords } from './data/surveyStore';
 import { clearLegacySharedStorage, getUserNotificationsStorageKey, getUserDashboardDatesKey } from './data/storageKeys';
 import { DateWindow, readDateWindow, resolveDateWindow } from './data/caseWork';
-import { healRecordTimeline, facilityOf, FACILITY_CHIPS } from './utils/parser';
+import { healRecordTimeline, facilityOf, FACILITY_CHIPS, getCleanSurveyId } from './utils/parser';
+import { parseRoute, routePath, routeTitle, Route, OverviewSection, AnalyticsTab, CaseView } from './utils/routes';
 import { exportMasterExcelWorkbook } from './utils/excelDatabase';
 
 // Helper to sanitize database loaded date fields that might contain Excel serial formats (e.g. "45980")
@@ -131,12 +132,35 @@ export default function App() {
   const [dbError, setDbError] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<ActionOwner | null>(null);
 
+  // The page address decides what opens first, so a copied link lands on the same page.
+  const [initialAddress] = useState(() => parseRoute(window.location.pathname, window.location.search));
+  const initialRoute = initialAddress.route;
+  const initialFilters = 'filters' in initialRoute ? initialRoute.filters : {};
+
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
   const [showColleagueManager, setShowColleagueManager] = useState(false);
-  const [showSuperadminPanel, setShowSuperadminPanel] = useState(false);
-  const [superadminTab, setSuperadminTab] = useState<'otp' | 'sharepoint' | 'users' | 'database'>('users');
+  const [showSuperadminPanel, setShowSuperadminPanel] = useState(initialRoute.page === 'admin');
+  const [superadminTab, setSuperadminTab] = useState<'otp' | 'sharepoint' | 'users' | 'database'>(
+    initialRoute.page === 'admin' ? initialRoute.tab : 'users'
+  );
   const [showUserProfileModal, setShowUserProfileModal] = useState(false);
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'analytics' | 'upload'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'analytics' | 'upload'>(
+    initialRoute.page === 'analytics' ? 'analytics' : initialRoute.page === 'upload' ? 'upload' : 'dashboard'
+  );
+  const [overviewSection, setOverviewSection] = useState<OverviewSection>(
+    initialRoute.page === 'dashboard' ? initialRoute.section : 'all'
+  );
+  const [analyticsTab, setAnalyticsTab] = useState<AnalyticsTab>(
+    initialRoute.page === 'analytics' ? initialRoute.tab : 'top_bottom'
+  );
+  // Set while the address is /cases or /cases/board; null on the plain dashboard.
+  const [casesView, setCasesView] = useState<CaseView | null>(initialRoute.page === 'cases' ? initialRoute.view : null);
+  // A survey named in the address, waiting for the survey data to load.
+  const [pendingSurvey, setPendingSurvey] = useState<{ surveyId: string; row?: string } | null>(
+    initialRoute.page === 'survey' ? { surveyId: initialRoute.surveyId, row: initialRoute.row } : null
+  );
+  const [missingSurvey, setMissingSurvey] = useState<string | null>(null);
+  const [linkCopied, setLinkCopied] = useState(false);
 
   // Notifications states and handlers (strictly scoped per userId)
   const [readNotifications, setReadNotifications] = useState<string[]>([]);
@@ -354,12 +378,12 @@ export default function App() {
   };
   const setSliderStart = (val: number) => saveDates({ start: val <= safeMin ? null : val });
   const setSliderEnd = (val: number) => saveDates({ end: val >= safeMax ? null : val });
-  const [statusFilter, setStatusFilter] = useState<'All' | 'New' | 'In Progress' | 'Completed'>('All');
+  const [statusFilter, setStatusFilter] = useState<'All' | 'New' | 'In Progress' | 'Completed'>(initialFilters.status ?? 'All');
   const [channelFilter, setChannelFilter] = useState<string>('All');
-  const [transactionFilter, setTransactionFilter] = useState<string>('All');
-  const [facilityFilter, setFacilityFilter] = useState<string>('All');
+  const [transactionFilter, setTransactionFilter] = useState<string>(initialFilters.transaction ?? 'All');
+  const [facilityFilter, setFacilityFilter] = useState<string>(initialFilters.facility ?? 'All');
   const [presentationMode, setPresentationMode] = useState<boolean>(false);
-  const [categoryFilter, setCategoryFilter] = useState<'All' | 'Promoter' | 'Passive' | 'Detractor'>('All');
+  const [categoryFilter, setCategoryFilter] = useState<'All' | 'Promoter' | 'Passive' | 'Detractor'>(initialFilters.nps ?? 'All');
 
 
   // Extract unique Response Feedback Channels dynamically
@@ -512,19 +536,115 @@ export default function App() {
     }
   };
 
-  // Deep-linking support to directly select a survey case on startup/URL change
+  // ---- Page addresses: every page, tab and survey has its own link ----
+
+  // Open the survey named in the address once this user's survey data has loaded.
   useEffect(() => {
-    if (records.length > 0) {
-      const params = new URLSearchParams(window.location.search);
-      const targetId = params.get('id') || params.get('caseId');
-      if (targetId) {
-        const found = records.find(r => r.id === targetId || r.surveyId === targetId);
-        if (found) {
-          setSelectedRecordId(found.id);
-        }
-      }
+    if (!pendingSurvey || !currentUser || loadingDb) return;
+    const { surveyId, row } = pendingSurvey;
+    const clean = getCleanSurveyId(surveyId);
+    const found =
+      (row && records.find(r => r.id === row)) ||
+      records.find(r => r.id === surveyId || r.surveyId === surveyId) ||
+      records.find(r => getCleanSurveyId(r.surveyId || r.id) === clean);
+    setPendingSurvey(null);
+    if (found) {
+      setMissingSurvey(null);
+      setSelectedRecordId(found.id);
+    } else {
+      setMissingSurvey(clean || surveyId);
     }
-  }, [records]);
+  }, [pendingSurvey, records, loadingDb, currentUser]);
+
+  const currentRoute: Route = useMemo(() => {
+    if (showSuperadminPanel && currentUser?.role === 'superadmin') return { page: 'admin', tab: superadminTab };
+    if (selectedRecord) {
+      const surveyId = getCleanSurveyId(selectedRecord.surveyId || selectedRecord.id) || selectedRecord.id;
+      const first = records.find(r => getCleanSurveyId(r.surveyId || r.id) === surveyId);
+      return { page: 'survey', surveyId, row: first && first.id !== selectedRecord.id ? selectedRecord.id : undefined };
+    }
+    if (activeTab === 'analytics') return { page: 'analytics', tab: analyticsTab };
+    if (activeTab === 'upload') return { page: 'upload' };
+    const filters = {
+      facility: facilityFilter,
+      transaction: transactionFilter,
+      status: statusFilter === 'All' ? undefined : statusFilter,
+      nps: categoryFilter === 'All' ? undefined : categoryFilter,
+    };
+    if (casesView) return { page: 'cases', view: casesView, filters };
+    return { page: 'dashboard', section: overviewSection, filters };
+  }, [showSuperadminPanel, currentUser?.role, superadminTab, selectedRecord, records, activeTab, analyticsTab,
+      facilityFilter, transactionFilter, statusFilter, categoryFilter, casesView, overviewSection]);
+
+  // Keep the address bar in step with what is on screen.
+  const firstSync = useRef(true);
+  useEffect(() => {
+    if (!currentUser || pendingSurvey) return; // keep the link while signing in or loading its survey
+    document.title = routeTitle(currentRoute);
+    const path = routePath(currentRoute);
+    const here = window.location.pathname + window.location.search;
+    if (path === here) { firstSync.current = false; return; }
+    // Same page with other filters, or the first fix-up of an old/unknown link: replace, don't add a history step.
+    const samePage = path.split('?')[0] === window.location.pathname;
+    if (firstSync.current || samePage) window.history.replaceState(null, '', path);
+    else window.history.pushState(null, '', path);
+    firstSync.current = false;
+  }, [currentRoute, currentUser, pendingSurvey]);
+
+  // Scroll to the survey list when the address is /cases (after the dashboard has drawn).
+  const scrollToCases = useRef(initialRoute.page === 'cases');
+  useEffect(() => {
+    if (!scrollToCases.current || !casesView || loadingDb || !currentUser) return;
+    let tries = 0;
+    const timer = window.setInterval(() => {
+      const el = document.getElementById('power-bi-table-section');
+      if (el || ++tries > 20) {
+        window.clearInterval(timer);
+        el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        scrollToCases.current = false;
+      }
+    }, 150);
+    return () => window.clearInterval(timer);
+  }, [casesView, loadingDb, currentUser]);
+
+  // Browser back / forward: show the page of that address.
+  useEffect(() => {
+    const onPop = () => {
+      const { route } = parseRoute(window.location.pathname, window.location.search);
+      setMissingSurvey(null);
+      setShowSuperadminPanel(route.page === 'admin');
+      if (route.page === 'admin') setSuperadminTab(route.tab);
+      setActiveTab(route.page === 'analytics' ? 'analytics' : route.page === 'upload' ? 'upload' : 'dashboard');
+      if (route.page === 'analytics') setAnalyticsTab(route.tab);
+      if (route.page === 'dashboard') setOverviewSection(route.section);
+      setCasesView(route.page === 'cases' ? route.view : null);
+      scrollToCases.current = route.page === 'cases';
+      if (route.page === 'survey') {
+        setPendingSurvey({ surveyId: route.surveyId, row: route.row });
+      } else {
+        setPendingSurvey(null);
+        setSelectedRecordId(null);
+      }
+      if ('filters' in route) {
+        setFacilityFilter(route.filters.facility ?? 'All');
+        setTransactionFilter(route.filters.transaction ?? 'All');
+        setStatusFilter(route.filters.status ?? 'All');
+        setCategoryFilter(route.filters.nps ?? 'All');
+      }
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  const copyPageLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 2000);
+    } catch {
+      window.prompt('Copy this link', window.location.href);
+    }
+  };
 
   const handleLogin = (user: ActionOwner) => {
     setCurrentUser(user);
@@ -699,6 +819,8 @@ export default function App() {
       <Suspense fallback={<ScreenLoading />}><TextAnalyticsDashboard 
         userId={currentUser.id}
         vocRecords={records}
+        tab={analyticsTab}
+        onTabChange={setAnalyticsTab}
         onBackToVoC={() => {
           setActiveTab('dashboard');
           setSelectedRecordId(null);
@@ -741,6 +863,7 @@ export default function App() {
               onClick={() => {
                 setActiveTab('dashboard');
                 setSelectedRecordId(null);
+                setCasesView(null);
               }}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 activeTab === 'dashboard'
@@ -785,6 +908,17 @@ export default function App() {
         </div>
 
         <div className="flex items-center gap-3">
+          {/* Copy this page's link to send to a teammate */}
+          <button
+            type="button"
+            onClick={copyPageLink}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-all cursor-pointer shadow-2xs shrink-0"
+            title="Copy the link to this page. A teammate who opens it lands on the same page."
+          >
+            {linkCopied ? <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" /> : <Link2 className="w-3.5 h-3.5 text-slate-500 shrink-0" />}
+            <span className="hidden sm:inline" aria-live="polite">{linkCopied ? 'Link copied' : 'Copy link'}</span>
+          </button>
+
           {/* Quick Master Excel Export Button for Backup & Resume */}
           <button
             type="button"
@@ -899,6 +1033,23 @@ export default function App() {
         } print:overflow-visible print:h-auto`}>
           
           <div className="p-6 md:p-8 flex flex-col gap-6 max-w-6xl w-full mx-auto print:p-0">
+            {missingSurvey && !selectedRecord && (
+              <div role="status" className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 print:hidden">
+                <ShieldAlert className="w-5 h-5 shrink-0 text-amber-700 mt-0.5" aria-hidden />
+                <div className="flex-1 space-y-1">
+                  <p className="font-semibold">Survey #{missingSurvey} isn't in the survey data on this computer</p>
+                  <p className="text-amber-900">
+                    Survey data stays on each person's own computer. Upload the Medallia export that has this survey, then open the link again.
+                  </p>
+                  <button type="button" onClick={() => { setMissingSurvey(null); setActiveTab('upload'); }} className="mt-1 font-semibold underline underline-offset-2 cursor-pointer">
+                    Go to Upload Center
+                  </button>
+                </div>
+                <button type="button" onClick={() => setMissingSurvey(null)} aria-label="Dismiss" className="p-1 rounded hover:bg-amber-100 cursor-pointer">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
             {selectedRecord ? (
               /* Presentation slide detail view */
               <Suspense fallback={<ScreenLoading />}><CustomerDetail 
@@ -1129,6 +1280,11 @@ export default function App() {
                       currentUser={currentUser} 
                       selectedTransactionFilter={transactionFilter !== 'All' ? transactionFilter : null}
                       onSelectTransactionFilter={(tx) => setTransactionFilter(tx || 'All')}
+                      section={overviewSection}
+                      onSectionChange={(s) => {
+                        setOverviewSection(s);
+                        setCasesView(null);
+                      }}
                     /></Suspense>
 
                     {/* Unified Interactive Power BI Mirror Component */}
@@ -1143,6 +1299,8 @@ export default function App() {
                       categoryFilter={categoryFilter}
                       setCategoryFilter={setCategoryFilter}
                       currentUser={currentUser}
+                      view={casesView ?? undefined}
+                      onViewChange={setCasesView}
                     /></Suspense>
                   </>
                 )}
@@ -1152,12 +1310,13 @@ export default function App() {
         </main>
 
       </div>
-      {showSuperadminPanel && (
+      {showSuperadminPanel && currentUser?.role === 'superadmin' && (
         <Suspense fallback={<ScreenLoading />}><SuperadminPanel 
           onClose={() => setShowSuperadminPanel(false)} 
           records={records} 
           currentUser={currentUser} 
           initialTab={superadminTab}
+          onTabChange={setSuperadminTab}
           onDeleteRecords={handleDeleteRecords}
         /></Suspense>
       )}

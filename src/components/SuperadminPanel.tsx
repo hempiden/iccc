@@ -15,11 +15,17 @@ interface SuperadminPanelProps {
   records: VoCRecord[];
   currentUser: ActionOwner | null;
   initialTab?: 'otp' | 'sharepoint' | 'users' | 'database';
+  onTabChange?: (tab: 'otp' | 'sharepoint' | 'users' | 'database') => void;
   onDeleteRecords?: (ids: string[]) => void;
 }
 
-export default function SuperadminPanel({ onClose, records, currentUser, initialTab = 'users', onDeleteRecords }: SuperadminPanelProps) {
-  const [activeTab, setActiveTab] = useState<'otp' | 'sharepoint' | 'users' | 'database'>(initialTab);
+export default function SuperadminPanel({ onClose, records, currentUser, initialTab = 'users', onDeleteRecords, onTabChange }: SuperadminPanelProps) {
+  const [activeTab, setTab] = useState<'otp' | 'sharepoint' | 'users' | 'database'>(initialTab);
+  useEffect(() => { setTab(initialTab); }, [initialTab]);
+  const setActiveTab = (t: 'otp' | 'sharepoint' | 'users' | 'database') => {
+    setTab(t);
+    onTabChange?.(t);
+  };
 
   // --- DATABASE INSPECTOR STATE ---
   const [dbSearchQuery, setDbSearchQuery] = useState('');
