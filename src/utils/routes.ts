@@ -6,6 +6,7 @@
 //   /survey/369164595               One survey (?row=<record id> when the survey has several topic rows)
 //   /analytics  /analytics/summary|slide|upload
 //   /upload                         Upload the survey export
+//   /present                        Presentation mode (same filters as the dashboard)
 //   /admin/users|database|sharepoint|otp   Superadmin panel
 //
 // Dashboard filters ride along as query values: ?facility=PNHSVC&transaction=...&status=New&nps=Detractor
@@ -28,6 +29,7 @@ export type Route =
   | { page: 'survey'; surveyId: string; row?: string }
   | { page: 'analytics'; tab: AnalyticsTab }
   | { page: 'upload' }
+  | { page: 'present'; filters: DashboardFilters }
   | { page: 'admin'; tab: AdminTab };
 
 const SECTIONS: OverviewSection[] = ['trends', 'transactions', 'drivers'];
@@ -97,6 +99,10 @@ export function parseRoute(pathname: string, search = ''): { route: Route; known
     case 'upload':
       if (parts.length === 1) return { route: { page: 'upload' }, known: true };
       break;
+    case 'present':
+    case 'presentation':
+      if (parts.length === 1) return { route: { page: 'present', filters: readFilters(q) }, known: true };
+      break;
     case 'admin': {
       const tab = (second || 'users').toLowerCase() as AdminTab;
       if (ADMIN_TABS.includes(tab) && parts.length <= 2) return { route: { page: 'admin', tab }, known: true };
@@ -131,6 +137,8 @@ export function routePath(route: Route): string {
     }
     case 'upload':
       return '/upload';
+    case 'present':
+      return '/present' + filterQuery(route.filters);
     case 'admin':
       return `/admin/${route.tab}`;
   }
@@ -154,6 +162,8 @@ export function routeTitle(route: Route): string {
     }
     case 'upload':
       return `Upload · ${app}`;
+    case 'present':
+      return `Presentation · ${app}`;
     case 'admin':
       return `Admin · ${app}`;
   }

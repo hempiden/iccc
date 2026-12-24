@@ -436,7 +436,7 @@ export default function App() {
   const [facilityFilter, setFacilityFilter] = useState<string>(initialFilters.facility ?? 'All');
   const [presentationMode, setPresentationMode] = useState<boolean>(false);
   // Full-screen slide show of the dashboard (summary → facility → topics → each closed case).
-  const [showSlideShow, setShowSlideShow] = useState(false);
+  const [showSlideShow, setShowSlideShow] = useState(initialRoute.page === 'present');
   const [categoryFilter, setCategoryFilter] = useState<'All' | 'Promoter' | 'Passive' | 'Detractor'>(initialFilters.nps ?? 'All');
 
 
@@ -639,18 +639,19 @@ export default function App() {
       const first = records.find(r => getCleanSurveyId(r.surveyId || r.id) === surveyId);
       return { page: 'survey', surveyId, row: first && first.id !== selectedRecord.id ? selectedRecord.id : undefined };
     }
-    if (activeTab === 'analytics') return { page: 'analytics', tab: analyticsTab };
-    if (activeTab === 'upload') return { page: 'upload' };
     const filters = {
       facility: facilityFilter,
       transaction: transactionFilter,
       status: statusFilter === 'All' ? undefined : statusFilter,
       nps: categoryFilter === 'All' ? undefined : categoryFilter,
     };
+    if (showSlideShow) return { page: 'present', filters };
+    if (activeTab === 'analytics') return { page: 'analytics', tab: analyticsTab };
+    if (activeTab === 'upload') return { page: 'upload' };
     if (casesView) return { page: 'cases', view: casesView, filters };
     return { page: 'dashboard', section: overviewSection, filters };
   }, [showSuperadminPanel, currentUser?.role, superadminTab, selectedRecord, records, activeTab, analyticsTab,
-      facilityFilter, transactionFilter, statusFilter, categoryFilter, casesView, overviewSection]);
+      facilityFilter, transactionFilter, statusFilter, categoryFilter, casesView, overviewSection, showSlideShow]);
 
   // Keep the address bar in step with what is on screen.
   const firstSync = useRef(true);
@@ -689,6 +690,7 @@ export default function App() {
       const { route } = parseRoute(window.location.pathname, window.location.search);
       setMissingSurvey(null);
       setShowSuperadminPanel(route.page === 'admin');
+      setShowSlideShow(route.page === 'present');
       if (route.page === 'admin') setSuperadminTab(route.tab);
       setActiveTab(route.page === 'analytics' ? 'analytics' : route.page === 'upload' ? 'upload' : 'dashboard');
       if (route.page === 'analytics') setAnalyticsTab(route.tab);

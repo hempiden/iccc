@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, X, Maximize2, Minimize2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, X, Maximize2, Minimize2, Link2, Check } from 'lucide-react';
 import { VoCRecord, ActionOwner } from '../types';
 import ExecutiveOverview from './ExecutiveOverview';
 import NpsByTransaction from './NpsByTransaction';
 import DriverScores from './DriverScores';
 import PowerBiMirror from './PowerBiMirror';
 import { TextAnalyticsDashboard } from './TextAnalyticsDashboard';
-import ActionMatrixCard from './ActionMatrixCard';
+import VocMatrixSlide from './VocMatrixSlide';
+import FitToScreen from './FitToScreen';
 
 interface PresentationModeProps {
   /** The responses the dashboard is showing (same period and channel filters). */
@@ -50,7 +51,24 @@ export default function PresentationMode({ records, allRecords, userId, currentU
   const go = useCallback((i: number) => setIndex(Math.max(0, Math.min(last, i))), [last]);
   const slide = slides[Math.min(index, last)];
 
+  // "View details" in the survey list opens that survey's case slide when it has one.
+  const openCase = useCallback((r: VoCRecord) => {
+    const i = slides.findIndex(s => s.kind === 'case' && s.record?.id === r.id);
+    if (i >= 0) setIndex(i);
+  }, [slides]);
+
   const [showMenu, setShowMenu] = useState(false);
+  const [copied, setCopied] = useState(false);
+  // The address bar shows /present (with the dashboard's filters); colleagues open it signed in.
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      window.prompt('Copy this link', window.location.href);
+    }
+  };
   const [isFull, setIsFull] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -89,8 +107,6 @@ export default function PresentationMode({ records, allRecords, userId, currentU
       if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
     };
   }, []);
-
-  useEffect(() => { bodyRef.current?.scrollTo({ top: 0 }); }, [index]);
 
   const toggleFull = () => {
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
@@ -163,6 +179,11 @@ export default function PresentationMode({ records, allRecords, userId, currentU
             className="p-2 rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer">
             <ChevronRight className="w-4 h-4" />
           </button>
+          <button type="button" onClick={copyLink} aria-label="Copy link to this presentation" title="Copy link to this presentation"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-slate-200 text-sm text-slate-700 hover:bg-slate-50 cursor-pointer">
+            {copied ? <Check className="w-4 h-4 text-[#2E7D32]" aria-hidden /> : <Link2 className="w-4 h-4" aria-hidden />}
+            <span className="hidden md:inline">{copied ? 'Link copied' : 'Copy link'}</span>
+          </button>
           <button type="button" onClick={toggleFull} aria-label={isFull ? 'Leave full screen' : 'Full screen'}
             className="p-2 rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer hidden sm:inline-flex">
             {isFull ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
@@ -176,29 +197,32 @@ export default function PresentationMode({ records, allRecords, userId, currentU
       </header>
 
       {/* Slide */}
-      <div ref={bodyRef} className="flex-1 overflow-y-auto">
-        <div className="max-w-7xl mx-auto px-4 sm:px-8 py-6">
+      <div ref={bodyRef} className="flex-1 min-h-0 p-3 sm:p-4">
+        {slide.kind === 'facility' ? (
+          // Charts on top, the survey list scrolls inside the screen below them.
+          <div className="h-full max-w-[1600px] mx-auto">
+            <PowerBiMirror records={records} currentUser={currentUser} onSelectRecord={openCase} fillHeight />
+          </div>
+        ) : (
+        <FitToScreen key={index}>
           {slide.kind === 'summary' && (
             <ExecutiveOverview records={records} allRecords={allRecords} currentUser={currentUser} section="trends" presenting />
           )}
           {slide.kind === 'transactions' && <NpsByTransaction records={records} />}
           {slide.kind === 'drivers' && <DriverScores records={records} />}
-          {slide.kind === 'facility' && (
-            <div className="border border-slate-200 rounded-xl bg-white">
-              <PowerBiMirror records={records} onSelectRecord={() => {}} chartsOnly />
-            </div>
-          )}
+
           {slide.kind === 'topics' && <TextAnalyticsDashboard userId={userId} vocRecords={records} slideOnly />}
           {slide.kind === 'case' && (
             slide.caseCount > 0 ? (
-              <ActionMatrixCard key={slide.record.id} record={slide.record} caseNumber={slide.caseNumber} />
+              <VocMatrixSlide key={slide.record.id} record={slide.record} />
             ) : (
               <p className="bg-white border border-slate-200 rounded-xl p-10 text-center text-slate-600">
                 No closed cases in this period yet. Cases show here once their status is Completed or Closed.
               </p>
             )
           )}
-        </div>
+        </FitToScreen>
+        )}
       </div>
 
       {/* Progress dots for the overview slides + case progress */}

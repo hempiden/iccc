@@ -31,6 +31,8 @@ interface PowerBiMirrorProps {
   onViewChange?: (view: 'list' | 'board') => void;
   /** Show only the weekly responses-per-survey charts (used by presentation mode). */
   chartsOnly?: boolean;
+  /** Fill the height it is given: charts on top, the survey list scrolls below (presentation mode). */
+  fillHeight?: boolean;
 }
 
 // Interface for structured weekly chart data
@@ -144,6 +146,7 @@ export default function PowerBiMirror({
   view: viewProp,
   onViewChange,
   chartsOnly = false,
+  fillHeight = false,
 }: PowerBiMirrorProps) {
   // --- States for Dropdown Filters ---
   const [responseFeed, setResponseFeed] = useState<'All' | 'Detractor' | 'Passive' | 'Promoter'>('All');
@@ -692,10 +695,10 @@ export default function PowerBiMirror({
   }
 
   return (
-    <div className="w-full bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col font-sans" id="power-bi-container">
+    <div className={`w-full bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col font-sans ${fillHeight ? 'h-full' : ''}`} id="power-bi-container">
       
       {/* Weekly responses per survey channel */}
-      {facilityCharts}
+      <div className={fillHeight ? 'shrink-0' : ''}>{facilityCharts}</div>
 
       {/* ========================================================= */}
       {/* 3. NPS RATING TABLE WITH DYNAMIC AI COMMENTS & EXPANDEES */}
@@ -791,7 +794,7 @@ export default function PowerBiMirror({
           </div>
         </div>
       ) : (
-        <div className="p-6 bg-white flex flex-col flex-1" id="power-bi-table-section">
+        <div className={`p-6 bg-white flex flex-col flex-1 ${fillHeight ? 'min-h-0 overflow-y-auto border-t border-slate-200' : ''}`} id="power-bi-table-section">
         
         {/* Table Title and Controls */}
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 pb-4 mb-4 border-b border-slate-200">

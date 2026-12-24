@@ -47,4 +47,10 @@ describe('page addresses', () => {
     expect(routeTitle({ page: 'survey', surveyId: '1' })).toBe('Survey #1 · Voice of Customer');
     expect(routeTitle({ page: 'cases', view: 'board', filters: {} })).toBe('Survey board · Voice of Customer');
   });
+
+  it('has a presentation address that keeps the filters', () => {
+    expect(parseRoute('/present', '?facility=PNHSVC').route).toEqual({ page: 'present', filters: { facility: 'PNHSVC' } });
+    expect(routePath({ page: 'present', filters: { facility: 'PNHSVC' } })).toBe('/present?facility=PNHSVC');
+    expect(parseRoute('/presentation').route.page).toBe('present');
+  });
 });
