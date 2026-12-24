@@ -9,9 +9,10 @@ import { formatNps, LOW_SAMPLE, NpsBreakdown } from '../../data/metrics';
 
 // One palette for the whole dashboard. Same meaning, same colour, everywhere.
 export const PALETTE = {
-  promoter: '#15803d', // green-700  (5.0:1 on white)
-  passive: '#64748b', // slate-500  (4.8:1)
-  detractor: '#dc2626', // red-600  (4.8:1)
+  // DHL Cambodia colour code (Piden, 2026-12-24)
+  promoter: '#7CBE34', // green: passing, positive, promoter
+  passive: '#FFCC00', // amber / DHL yellow: middle, middle target
+  detractor: '#CC0000', // red: failure, detractor
   volume: '#334155', // slate-700, single-series bars
   grid: '#e2e8f0',
   axis: '#64748b',

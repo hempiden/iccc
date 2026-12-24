@@ -10,11 +10,11 @@ const fmt1 = (v: number) => (v > 0 ? `+${v.toFixed(1)}` : v.toFixed(1));
 
 export function NpsGaugeCard({ overall, periodLabel, className = '' }: { overall: NpsBreakdown; periodLabel: string; className?: string }) {
   const nps = overall.nps ?? 0;
-  const colour = nps >= 50 ? '#10b981' : nps >= 10 ? '#f59e0b' : '#f43f5e';
+  const colour = nps >= 50 ? '#7CBE34' : nps >= 10 ? '#FFCC00' : '#CC0000';
   const rows = [
-    { label: 'Promoter (9-10)', dot: 'bg-emerald-500', pct: overall.promoterPct, n: overall.promoters },
-    { label: 'Passive (7-8)', dot: 'bg-amber-400', pct: overall.passivePct, n: overall.passives },
-    { label: 'Detractor (0-6)', dot: 'bg-rose-500', pct: overall.detractorPct, n: overall.detractors },
+    { label: 'Promoter (9-10)', dot: 'bg-[#7CBE34]', pct: overall.promoterPct, n: overall.promoters },
+    { label: 'Passive (7-8)', dot: 'bg-[#FFCC00]', pct: overall.passivePct, n: overall.passives },
+    { label: 'Detractor (0-6)', dot: 'bg-[#CC0000]', pct: overall.detractorPct, n: overall.detractors },
   ];
 
   return (
@@ -207,21 +207,21 @@ export function NpsTrendCard({
                         className="w-[66%] max-w-[42px] h-full flex flex-col justify-end rounded-[3px] overflow-hidden bg-slate-50 border border-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                       >
                         {b.promoterPct > 0 && (
-                          <div style={{ height: `${b.promoterPct}%` }} className="bg-emerald-500 flex items-center justify-center overflow-hidden">
+                          <div style={{ height: `${b.promoterPct}%` }} className="bg-[#7CBE34] flex items-center justify-center overflow-hidden">
                             {b.promoterPct >= 9 && labelEvery && (
-                              <span className="text-[9px] font-extrabold text-white leading-none select-none">{b.promoterPct.toFixed(1)}</span>
+                              <span className="text-[9px] font-extrabold text-slate-900 leading-none select-none">{b.promoterPct.toFixed(1)}</span>
                             )}
                           </div>
                         )}
                         {b.passivePct > 0 && (
-                          <div style={{ height: `${b.passivePct}%` }} className="bg-amber-400 flex items-center justify-center overflow-hidden">
+                          <div style={{ height: `${b.passivePct}%` }} className="bg-[#FFCC00] flex items-center justify-center overflow-hidden">
                             {b.passivePct >= 7 && labelEvery && (
                               <span className="text-[9px] font-extrabold text-slate-900 leading-none select-none">{b.passivePct.toFixed(1)}</span>
                             )}
                           </div>
                         )}
                         {b.detractorPct > 0 && (
-                          <div style={{ height: `${b.detractorPct}%` }} className="bg-rose-500 flex items-center justify-center overflow-hidden">
+                          <div style={{ height: `${b.detractorPct}%` }} className="bg-[#CC0000] flex items-center justify-center overflow-hidden">
                             {b.detractorPct >= 5 && labelEvery && (
                               <span className="text-[9px] font-extrabold text-white leading-none select-none">{b.detractorPct.toFixed(1)}</span>
                             )}
@@ -304,13 +304,13 @@ export function NpsTrendCard({
 
       <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 mt-3 pt-3 border-t border-slate-50 text-[10px] font-bold text-slate-500">
         <span className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" aria-hidden /> Promoter %
+          <span className="w-2.5 h-2.5 rounded-sm bg-[#7CBE34]" aria-hidden /> Promoter %
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-sm bg-amber-400" aria-hidden /> Passive %
+          <span className="w-2.5 h-2.5 rounded-sm bg-[#FFCC00]" aria-hidden /> Passive %
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-sm bg-rose-500" aria-hidden /> Detractor %
+          <span className="w-2.5 h-2.5 rounded-sm bg-[#CC0000]" aria-hidden /> Detractor %
         </span>
         <span className="flex items-center gap-1.5">
           <span className="relative flex items-center justify-center w-5 h-2.5" aria-hidden>

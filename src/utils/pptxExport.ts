@@ -175,7 +175,7 @@ export function addActionMatrixSlide(
     w: tblW,
     h: headerH,
     rectRadius: 0.05,
-    fill: { color: 'FBBF24' },
+    fill: { color: 'FFCC00' },
     line: { color: 'F59E0B' }
   });
 
@@ -1277,9 +1277,9 @@ export function addExecutiveSummarySlide(
   });
 
   const breakdownRows = [
-    { label: 'Promoter (9-10)', color: '10B981', value: `${promoterSharePct}% (${promoters})` },
-    { label: 'Passive (7-8)', color: 'FBBF24', value: `${passiveSharePct}% (${passives})` },
-    { label: 'Detractor (0-6)', color: 'F43F5E', value: `${detractorSharePct}% (${detractors})` }
+    { label: 'Promoter (9-10)', color: '7CBE34', value: `${promoterSharePct}% (${promoters})` },
+    { label: 'Passive (7-8)', color: 'FFCC00', value: `${passiveSharePct}% (${passives})` },
+    { label: 'Detractor (0-6)', color: 'CC0000', value: `${detractorSharePct}% (${detractors})` }
   ];
 
   breakdownRows.forEach((row, idx) => {
@@ -1716,9 +1716,9 @@ export function addExecutiveSummarySlide(
   // Chart Legend centered at bottom of chart card
   const legendY = chartCardY + chartCardH - 0.28;
   const legendItems = [
-    { type: 'box' as const, color: '10B981', label: 'Promoter % (CY)' },
-    { type: 'box' as const, color: 'FBBF24', label: 'Passive % (CY)' },
-    { type: 'box' as const, color: 'F43F5E', label: 'Detractor % (CY)' },
+    { type: 'box' as const, color: '7CBE34', label: 'Promoter % (CY)' },
+    { type: 'box' as const, color: 'FFCC00', label: 'Passive % (CY)' },
+    { type: 'box' as const, color: 'CC0000', label: 'Detractor % (CY)' },
     { type: 'line' as const, color: '0F766E', label: 'CY NPS Score' }
   ];
   if (showLastYear) {
