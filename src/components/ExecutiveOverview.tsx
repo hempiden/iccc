@@ -4,6 +4,7 @@ import { VoCRecord, ActionOwner } from '../types';
 import { exportExecutiveSummarySlideToPowerPoint, exportVoCToPowerPoint, exportTransactionAnalyticsSlideToPowerPoint } from '../utils/pptxExport';
 import TransactionOverview from './TransactionOverview';
 import TransactionInsights from './TransactionInsights';
+import NpsByTransaction from './NpsByTransaction';
 import {
   average,
   dataPeriod,
@@ -225,6 +226,10 @@ export default function ExecutiveOverview({
           <NpsTrendCard className="lg:col-span-8" buckets={trend} interval={interval} onInterval={setTrendInterval} compare={compareLastYear} onCompare={setCompareLastYear} />
           {trendSummary && <p className="sr-only">{trendSummary}</p>}
         </div>
+      )}
+
+      {(section === 'all' || section === 'transactions') && (
+        <NpsByTransaction records={records} selected={selectedTransactionFilter} onSelect={onSelectTransactionFilter} />
       )}
 
       {(section === 'all' || section === 'transactions') && (

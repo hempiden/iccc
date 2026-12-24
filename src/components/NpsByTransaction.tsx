@@ -1,0 +1,242 @@
+// "NPS by transaction", laid out like Medallia's 2.3 card: one 100% stacked column
+// per transaction (promoters on top, passives, detractors at the bottom) with the
+// NPS drawn as a line across the columns. Transactions follow the journey order.
+
+import React, { useMemo } from 'react';
+import { VoCRecord } from '../types';
+import { LOW_SAMPLE, TRANSACTION_TYPES, dataPeriod, formatNps, formatPeriod, transactionStats, type TransactionRow } from '../data/metrics';
+import { ChartCard, DataTable, Legend, LowSample, PALETTE } from './charts/ChartKit';
+
+const W = 1000;
+const PAD_L = 46;
+const PAD_R = 46;
+const TOP = 26;
+const PLOT_H = 250;
+const LABEL_LINE = 13;
+
+const pct1 = (v: number) => v.toFixed(1);
+
+/** Split a label into lines of about `max` characters, at most three lines. */
+export function wrapLabel(text: string, max = 16): string[] {
+  const lines: string[] = [];
+  let line = '';
+  text.split(/\s+/).forEach(word => {
+    if (line && (line + ' ' + word).length > max) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = line ? `${line} ${word}` : word;
+    }
+  });
+  if (line) lines.push(line);
+  if (lines.length > 3) return [...lines.slice(0, 2), lines.slice(2).join(' ')];
+  return lines;
+}
+
+/** Lowest value on the NPS axis: 0, or lower in steps of 20 when an NPS is negative. */
+export function npsFloor(values: (number | null)[]): number {
+  const min = Math.min(0, ...values.filter((v): v is number => v !== null));
+  return Math.floor(min / 20) * 20;
+}
+
+interface ChartProps {
+  rows: TransactionRow[];
+  selected?: string | null;
+  onSelect?: (name: string) => void;
+}
+
+export function NpsMixLineChart({ rows, selected, onSelect }: ChartProps) {
+  const lo = npsFloor(rows.map(r => r.nps));
+  const span = 100 - lo;
+  const y = (v: number) => TOP + ((100 - v) / span) * PLOT_H;
+  const zeroY = y(0);
+  const barTop = y(100);
+  const colW = (W - PAD_L - PAD_R) / Math.max(1, rows.length);
+  const barW = Math.min(64, colW * 0.55);
+  const cx = (i: number) => PAD_L + colW * (i + 0.5);
+  const maxLines = Math.max(1, ...rows.map(r => wrapLabel(r.name).length));
+  const H = TOP + PLOT_H + 14 + maxLines * LABEL_LINE + 18;
+
+  const leftTicks = [0, 20, 40, 60, 80, 100];
+  const rightTicks: number[] = [];
+  for (let v = lo; v <= 100; v += 20) rightTicks.push(v);
+
+  const segs = [
+    { k: 'detractorPct' as const, color: PALETTE.detractor, text: '#fff', name: 'detractors' },
+    { k: 'passivePct' as const, color: PALETTE.passive, text: '#0f172a', name: 'passives' },
+    { k: 'promoterPct' as const, color: PALETTE.promoter, text: '#0f172a', name: 'promoters' },
+  ];
+
+  const points = rows.map((r, i) => (r.nps === null ? null : { x: cx(i), y: y(r.nps), r }));
+  const path = points
+    .filter((p): p is NonNullable<typeof p> => p !== null)
+    .map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`)
+    .join(' ');
+
+  return (
+    <div className="min-w-0 overflow-x-auto">
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="w-full min-w-[640px] h-auto"
+        role="img"
+        aria-label={`NPS by transaction: ${rows.map(r => `${r.name} NPS ${formatNps(r.nps)}, ${r.n} responses`).join('; ')}`}
+      >
+        {/* grid + axes */}
+        {leftTicks.map(t => (
+          <g key={`l${t}`}>
+            <line x1={PAD_L} x2={W - PAD_R} y1={y(t)} y2={y(t)} stroke={PALETTE.grid} />
+            <text x={PAD_L - 8} y={y(t) + 4} textAnchor="end" fontSize={11} fill={PALETTE.axis}>
+              {t}
+            </text>
+          </g>
+        ))}
+        {rightTicks.map(t => (
+          <text key={`r${t}`} x={W - PAD_R + 8} y={y(t) + 4} fontSize={11} fill={PALETTE.axis}>
+            {t}
+          </text>
+        ))}
+        {lo < 0 && <line x1={PAD_L} x2={W - PAD_R} y1={zeroY} y2={zeroY} stroke="#94a3b8" />}
+        <text transform={`translate(12 ${TOP + PLOT_H / 2}) rotate(-90)`} textAnchor="middle" fontSize={11} fill={PALETTE.axis}>
+          Share of responses %
+        </text>
+        <text transform={`translate(${W - 10} ${TOP + PLOT_H / 2}) rotate(90)`} textAnchor="middle" fontSize={11} fill={PALETTE.axis}>
+          NPS
+        </text>
+
+        {/* columns */}
+        {rows.map((r, i) => {
+          let acc = 0;
+          const x = cx(i) - barW / 2;
+          const dim = selected && selected !== r.name;
+          const tip = `${r.name}: NPS ${formatNps(r.nps)}, ${r.n} responses: ${pct1(r.promoterPct)}% promoters, ${pct1(r.passivePct)}% passives, ${pct1(r.detractorPct)}% detractors`;
+          return (
+            <g
+              key={r.name}
+              opacity={dim ? 0.35 : 1}
+              tabIndex={onSelect ? 0 : undefined}
+              role={onSelect ? 'button' : undefined}
+              aria-label={tip}
+              aria-pressed={onSelect ? selected === r.name : undefined}
+              onClick={onSelect ? () => onSelect(r.name) : undefined}
+              onKeyDown={onSelect ? e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onSelect(r.name)) : undefined}
+              className={onSelect ? 'cursor-pointer focus:outline-none [&:focus-visible>rect.focus]:stroke-slate-900' : undefined}
+            >
+              <title>{tip}</title>
+              <rect className="focus" x={x - 3} y={barTop - 3} width={barW + 6} height={zeroY - barTop + 6} fill="none" strokeWidth={2} rx={3} />
+              {segs.map(s => {
+                const v = r[s.k];
+                if (v <= 0) return null;
+                const y1 = zeroY - ((acc + v) / span) * PLOT_H;
+                const h = (v / span) * PLOT_H;
+                acc += v;
+                return (
+                  <g key={s.k}>
+                    <rect x={x} y={y1} width={barW} height={h} fill={s.color} stroke="#fff" strokeWidth={1} />
+                    {h >= 15 && !(r.nps !== null && Math.abs(y1 + h / 2 - (y(r.nps) - 14)) < 13) && (
+                      <text x={cx(i)} y={y1 + h / 2 + 4} textAnchor="middle" fontSize={11} fontWeight={600} fill={s.text}>
+                        {pct1(v)}
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
+              {wrapLabel(r.name).map((line, li) => (
+                <text key={li} x={cx(i)} y={zeroY + 18 + li * LABEL_LINE} textAnchor="middle" fontSize={11} fill="#334155">
+                  {line}
+                </text>
+              ))}
+              <text
+                x={cx(i)}
+                y={zeroY + 18 + wrapLabel(r.name).length * LABEL_LINE + 2}
+                textAnchor="middle"
+                fontSize={10}
+                fill={r.n < LOW_SAMPLE ? '#92400e' : '#94a3b8'}
+              >
+                n = {r.n}
+              </text>
+            </g>
+          );
+        })}
+
+        {/* NPS line */}
+        {path && <path d={path} fill="none" stroke="#0f172a" strokeWidth={2} pointerEvents="none" />}
+        {points.map(p =>
+          p ? (
+            <g key={p.r.name} pointerEvents="none">
+              <circle cx={p.x} cy={p.y} r={5.5} fill="#0f172a" stroke="#fff" strokeWidth={2} />
+              <rect x={p.x - 24} y={p.y - 25} width={48} height={18} rx={9} fill="#fff" stroke="#0f172a" strokeWidth={1} />
+              <text x={p.x} y={p.y - 12} textAnchor="middle" fontSize={12} fontWeight={700} fill="#0f172a">
+                {formatNps(p.r.nps)}
+              </text>
+            </g>
+          ) : null,
+        )}
+      </svg>
+      <Legend
+        items={[
+          { color: PALETTE.promoter, label: 'Promoters (9–10)' },
+          { color: PALETTE.passive, label: 'Passives (7–8)' },
+          { color: PALETTE.detractor, label: 'Detractors (0–6)' },
+          { color: '#0f172a', label: 'NPS (right axis)' },
+        ]}
+      />
+    </div>
+  );
+}
+
+interface CardProps {
+  records: VoCRecord[];
+  selected?: string | null;
+  onSelect?: (name: string | null) => void;
+}
+
+export default function NpsByTransaction({ records, selected, onSelect }: CardProps) {
+  const rows = useMemo(() => {
+    const order = new Map<string, number>(TRANSACTION_TYPES.map((t, i) => [t, i]));
+    return transactionStats(records)
+      .filter(r => r.n > 0)
+      .sort((a, b) => (order.get(a.name) ?? 99) - (order.get(b.name) ?? 99) || b.n - a.n);
+  }, [records]);
+
+  const meta = `${formatPeriod(dataPeriod(records))} · ${records.length} response${records.length === 1 ? '' : 's'}`;
+  const empty = rows.length === 0 ? 'No responses in this period yet. Change the filters or upload a survey file.' : undefined;
+  const solid = rows.filter(r => r.nps !== null && r.n >= LOW_SAMPLE).sort((a, b) => (b.nps ?? 0) - (a.nps ?? 0));
+  const summary =
+    solid.length >= 2
+      ? `Highest NPS: ${solid[0].name} (${formatNps(solid[0].nps)}). Lowest: ${solid[solid.length - 1].name} (${formatNps(
+          solid[solid.length - 1].nps,
+        )}).`
+      : undefined;
+  const select = onSelect ? (name: string) => onSelect(selected === name ? null : name) : undefined;
+
+  return (
+    <ChartCard
+      title="NPS by transaction"
+      meta={meta}
+      summary={summary}
+      empty={empty}
+      chart={
+        <>
+          <NpsMixLineChart rows={rows} selected={selected} onSelect={select} />
+          {select && <p className="mt-2 text-xs text-slate-500">Select a column to filter the whole dashboard.</p>}
+        </>
+      }
+      table={
+        <DataTable
+          head={['Transaction', 'Promoters %', 'Passives %', 'Detractors %', 'NPS', 'Responses']}
+          numeric={[1, 2, 3, 4, 5]}
+          rows={rows.map(r => [
+            <>
+              {r.name} <LowSample n={r.n} />
+            </>,
+            pct1(r.promoterPct),
+            pct1(r.passivePct),
+            pct1(r.detractorPct),
+            formatNps(r.nps),
+            r.n,
+          ])}
+        />
+      }
+    />
+  );
+}
