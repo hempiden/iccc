@@ -399,7 +399,7 @@ export default function CustomerDetail({
 
 Please assist in checking the progress of the following Voice of the Customer (VoC) feedback:
 
-- Case ID: ${record.surveyId || record.id}
+- Survey ID: ${getCleanSurveyId(record.surveyId || record.id)}
 - Facility: ${recordFacility}
 - NPS Category: ${record.category} (Score: ${record.likelihood})
 
@@ -409,8 +409,8 @@ Customer Comment:
 Management Summary:
 "${activeSummary}"
 
-Please click the secure link below to view this case, add updates, or respond directly in the VoC Portal:
-${window.location.origin}/?id=${record.id}
+Open this survey in Medallia:
+${getSurveyUrl(record.surveyId || record.id)}
 
 Best regards,
 ${currentUser?.fullName || 'VoC Team'}
@@ -1583,18 +1583,18 @@ ${editTimeline.map((t, idx) => `[${idx + 1}] ${t.timestamp} - ${t.action} (PIC: 
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-black text-slate-500 uppercase mb-1">Traceback Link (Auto-Generated)</label>
+                  <label className="block text-[10px] font-black text-slate-500 uppercase mb-1">Medallia link (in the email)</label>
                   <div className="flex gap-2">
                     <input
                       type="text"
                       readOnly
-                      value={`${window.location.origin}/?id=${record.id}`}
+                      value={getSurveyUrl(record.surveyId || record.id)}
                       className="flex-1 p-2 text-[10px] bg-slate-100 border border-slate-200 rounded-lg text-slate-500 font-mono select-all focus:outline-hidden"
                     />
                     <button
                       type="button"
                       onClick={() => {
-                        navigator.clipboard.writeText(`${window.location.origin}/?id=${record.id}`);
+                        navigator.clipboard.writeText(getSurveyUrl(record.surveyId || record.id));
                         setIsCopiedLink(true);
                         setTimeout(() => setIsCopiedLink(false), 2000);
                       }}
