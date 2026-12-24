@@ -6,7 +6,7 @@ import {
   Presentation, Trash2, Download, FileSpreadsheet, FileText, CheckSquare
 } from 'lucide-react';
 import { VoCRecord, TimelineEvent, ActionOwner } from '../types';
-import { getSurveyUrl, getCleanSurveyId, getSurveyIdSuffix, formatTargetDeadline, getFollowUpTag } from '../utils/parser';
+import { getSurveyUrl, getCleanSurveyId, getSurveyIdSuffix, formatTargetDeadline, getFollowUpTag, surveyOfFacility } from '../utils/parser';
 import { exportFilteredExcelWorkbook, exportFilteredCSV } from '../utils/excelDatabase';
 import { exportVoCToPowerPoint, exportExecutiveSummarySlideToPowerPoint } from '../utils/pptxExport';
 import { motion, AnimatePresence } from 'motion/react';
@@ -207,16 +207,9 @@ export default function PowerBiMirror({
         }
       }
 
-      const idNum = parseInt(r.id.slice(-3), 10) || idx;
-      const facility = (r.interaction || '').toUpperCase();
-      let channel: 'SVC' | 'ASC' | 'GTW' = 'GTW';
-      if (facility.includes('SVC') || idNum % 3 === 0) {
-        channel = 'SVC';
-      } else if (facility.includes('ASC') || idNum % 3 === 1) {
-        channel = 'ASC';
-      } else {
-        channel = 'GTW';
-      }
+      // Survey = the "Interaction Facility" column (PNHSVC / PNHASC / PNHGTW).
+      // A response without one is left out of the three charts, never guessed.
+      const channel = surveyOfFacility(r.interaction);
 
       const alertType = getFollowUpTag(r);
 
@@ -227,7 +220,7 @@ export default function PowerBiMirror({
         weekKey,
         channel,
         alertType,
-        facility: r.interaction || `PNH${channel}`
+        facility: r.interaction || ''
       };
     });
   }, [records]);
@@ -246,6 +239,11 @@ export default function PowerBiMirror({
     const sorted = Array.from(keysSet).sort(); // Alphabetical sort of YYYY-WXX is chronological
     return sorted.slice(-6);
   }, [initialMapped]);
+
+  const noFacilityCount = useMemo(
+    () => initialMapped.filter(r => !r.channel && latest6WeeksKeys.includes(r.weekKey)).length,
+    [initialMapped, latest6WeeksKeys]
+  );
 
   const latest6WeeksStr = latest6WeeksKeys.join(',');
   const [selectedWeeks, setSelectedWeeks] = useState<string[]>(latest6WeeksKeys);
@@ -280,8 +278,8 @@ export default function PowerBiMirror({
       const cat = r.category;
 
       if (latest6WeeksKeys.includes(wKey)) {
-        const targetMap = ch === 'SVC' ? baseSVC : ch === 'ASC' ? baseASC : baseGTW;
-        if (targetMap[wKey]) {
+        const targetMap = ch === 'SVC' ? baseSVC : ch === 'ASC' ? baseASC : ch === 'GTW' ? baseGTW : null;
+        if (targetMap && targetMap[wKey]) {
           if (cat === 'Promoter') targetMap[wKey].promoters++;
           else if (cat === 'Passive') targetMap[wKey].passives++;
           else targetMap[wKey].detractors++;
@@ -522,6 +520,11 @@ export default function PowerBiMirror({
                 ? `Latest ${latest6WeeksKeys.length} week${latest6WeeksKeys.length === 1 ? '' : 's'} with responses (${displayedYearsLabel.replace(' WEEK', '')}) · select a bar segment to filter the log below`
                 : 'No dated responses yet'}
             </p>
+            {noFacilityCount > 0 && (
+              <p className="text-xs text-amber-700 mt-1">
+                {noFacilityCount} response{noFacilityCount === 1 ? '' : 's'} in these weeks {noFacilityCount === 1 ? 'has' : 'have'} no Interaction Facility and {noFacilityCount === 1 ? 'is' : 'are'} not counted. Upload the export again to fill it in.
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
             {[
@@ -1295,7 +1298,7 @@ export default function PowerBiMirror({
                                 {r.customerName || 'MINOR INSTRUMENTS SET'}
                               </div>
                               <span className="text-slate-400 font-bold text-[9px] block mt-0.5">
-                                Facility: <strong className="text-slate-600 font-extrabold">{r.facility || 'PNHGTW'}</strong>
+                                Facility: <strong className="text-slate-600 font-extrabold">{r.facility || 'Not set'}</strong>
                               </span>
                             </div>
 

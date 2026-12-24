@@ -373,7 +373,7 @@ export default function ExcelUploader({ onRecordsLoaded, onAppendRecords, curren
 
           const actionDetailsVal = findValueByHeader(row, ['Action Details (Raw Logs)', 'Action Details', 'Logs', 'ActionDetails', 'Action description', 'All log notes combined (if any)', 'timeline']);
           const ownerVal = findValueByHeader(row, ['Follow-up Owner', 'Follow up Owner', 'Current Follow-up Owner', 'owner', 'staff', 'Current Alert Owner', 'PIC']);
-          const interactionVal = findValueByHeader(row, ['Assigned Facility / Interaction', 'Interaction', 'Interaction ID', 'InteractionID', 'Code', 'Facility']);
+          const interactionVal = findValueByHeader(row, ['Interaction Facility', 'Assigned Facility / Interaction', 'Interaction', 'Interaction ID', 'InteractionID', 'Code', 'Facility']);
           const followUpCommentsVal = findValueByHeader(row, ['Follow-up Comments Column', 'Follow-up: Customer Comments', 'Followup Comments', 'Customer Comments']);
 
           // Management & BA Fields Smart Extraction
