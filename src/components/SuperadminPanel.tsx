@@ -7,7 +7,8 @@ import {
   Search, Eye, Trash2, Filter, FileText, List, MessageSquare, Calendar, User
 } from 'lucide-react';
 import { ActionOwner, VoCRecord } from '../types';
-import { fetchColleagues, saveColleague } from '../services/accounts';
+import { fetchColleagues, saveColleague, fetchSignedUpAccounts, setAccountStatus, SignedUpAccount, AccountStatus } from '../services/accounts';
+import SignUpApprovals from './SignUpApprovals';
 import { exportMasterExcelWorkbook } from '../utils/excelDatabase';
 
 interface SuperadminPanelProps {
@@ -46,9 +47,47 @@ export default function SuperadminPanel({ onClose, records, currentUser, initial
   const [newRole, setNewRole] = useState('Facility Agent');
   const [newFacility, setNewFacility] = useState('PNHGTW');
 
-  // Load colleagues on mount
+  // Google sign-ups (/users profiles) waiting for approval
+  const [signUps, setSignUps] = useState<SignedUpAccount[]>([]);
+  const [loadingSignUps, setLoadingSignUps] = useState(true);
+  const [signUpError, setSignUpError] = useState<string | null>(null);
+
+  const loadSignUps = async () => {
+    try {
+      setLoadingSignUps(true);
+      setSignUpError(null);
+      setSignUps(await fetchSignedUpAccounts());
+    } catch (err) {
+      console.error('Error fetching sign-ups:', err);
+      setSignUpError("Couldn't load sign-ups. Check that the latest Firestore rules are published, then press Refresh.");
+    } finally {
+      setLoadingSignUps(false);
+    }
+  };
+
+  const handleDecideSignUp = async (
+    account: SignedUpAccount,
+    status: AccountStatus,
+    fields: { role: 'Facility Agent' | 'HoD'; facility: string }
+  ) => {
+    try {
+      await setAccountStatus(account.uid, status, status === 'approved' ? fields : {});
+      setSignUps(prev => prev.map(a => a.uid === account.uid
+        ? { ...a, status, ...(status === 'approved' ? fields : {}) }
+        : a));
+      setUserSuccessMsg(status === 'approved'
+        ? `Approved ${account.fullName}. They can open the dashboard now.`
+        : `Declined ${account.fullName}.`);
+      setTimeout(() => setUserSuccessMsg(null), 3000);
+    } catch (err) {
+      setUserErrorMsg(`Couldn't save the decision for ${account.fullName}. Try again.`);
+    }
+  };
+
+  // Load colleagues and sign-ups on mount
   useEffect(() => {
     loadColleaguesList();
+    loadSignUps();
   }, []);
 
   const loadColleaguesList = async () => {
@@ -161,6 +200,7 @@ export default function SuperadminPanel({ onClose, records, currentUser, initial
   };
 
   const pendingUsers = colleagues.filter(c => c.status === 'pending');
+  const waitingCount = pendingUsers.length + signUps.filter(a => a.status === 'pending').length;
   const approvedUsers = colleagues.filter(c => c.status !== 'pending');
 
   return (
@@ -219,9 +259,9 @@ export default function SuperadminPanel({ onClose, records, currentUser, initial
           >
             <Users className="w-4 h-4 text-blue-600" />
             <span>User Directory</span>
-            {pendingUsers.length > 0 && (
-              <span className="bg-rose-500 text-white text-[10px] font-black px-1.5 py-0.2 rounded-full animate-pulse">
-                {pendingUsers.length}
+            {waitingCount > 0 && (
+              <span className="bg-rose-600 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full" aria-label={`${waitingCount} waiting for approval`}>
+                {waitingCount}
               </span>
             )}
           </button>
@@ -288,6 +328,15 @@ export default function SuperadminPanel({ onClose, records, currentUser, initial
                   <span>{userErrorMsg}</span>
                 </div>
               )}
+
+              {/* 0. GOOGLE SIGN-UPS WAITING FOR APPROVAL */}
+              <SignUpApprovals
+                accounts={signUps}
+                loading={loadingSignUps}
+                error={signUpError}
+                onDecide={handleDecideSignUp}
+                onReload={loadSignUps}
+              />
 
               {/* 1. PENDING REGISTRATION APPROVALS SECTION */}
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">

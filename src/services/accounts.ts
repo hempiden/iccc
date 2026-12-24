@@ -175,7 +175,8 @@ export async function ensureUserProfile(firebaseUser: FirebaseUser): Promise<Act
       role: isBootstrappedAdmin ? 'superadmin' : 'Facility Agent',
       department: isBootstrappedAdmin ? 'Management' : 'Operations',
       facility: isBootstrappedAdmin ? 'All' : 'PNHGTW',
-      status: 'approved',
+      // A new teammate waits until the superadmin approves them (Superadmin → Users).
+      status: isBootstrappedAdmin ? 'approved' : 'pending',
       avatarUrl:
         truncateStr(firebaseUser.photoURL, 1024) ||
         `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(displayName)}`,
@@ -199,11 +200,74 @@ export async function ensureUserProfile(firebaseUser: FirebaseUser): Promise<Act
       role: String(newProfilePayload.role),
       department: String(newProfilePayload.department),
       facility: String(newProfilePayload.facility),
-      status: 'approved',
+      status: newProfilePayload.status as 'approved' | 'pending',
       avatarUrl: String(newProfilePayload.avatarUrl),
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, userDocPath);
+  }
+}
+
+// =============================================================================
+// SIGN-UPS: the superadmin lists everyone who signed in and approves or declines
+// =============================================================================
+export type AccountStatus = 'approved' | 'pending' | 'rejected';
+
+export interface SignedUpAccount {
+  uid: string;
+  fullName: string;
+  email: string;
+  role: string;
+  facility: string;
+  status: AccountStatus;
+  avatarUrl?: string;
+  createdAt?: string;
+}
+
+/** Everyone with a /users profile (superadmin only; the rules refuse anyone else). */
+export async function fetchSignedUpAccounts(): Promise<SignedUpAccount[]> {
+  const snap = await getDocs(collection(db, 'users'));
+  return snap.docs.map((d) => {
+    const data = d.data() as Record<string, unknown>;
+    const status = ['approved', 'pending', 'rejected'].includes(String(data.status))
+      ? (data.status as AccountStatus)
+      : 'approved';
+    return {
+      uid: d.id,
+      fullName: String(data.fullName || data.email || d.id),
+      email: String(data.email || ''),
+      role: String(data.role || 'Facility Agent'),
+      facility: String(data.facility || 'PNHGTW'),
+      status,
+      avatarUrl: data.avatarUrl ? String(data.avatarUrl) : undefined,
+      createdAt: data.createdAt ? String(data.createdAt) : undefined,
+    };
+  });
+}
+
+/** Superadmin approves or declines a sign-up, optionally setting role and facility. */
+export async function setAccountStatus(
+  uid: string,
+  status: AccountStatus,
+  fields: { role?: 'Facility Agent' | 'HoD'; facility?: string } = {}
+): Promise<void> {
+  const path = `users/${uid}`;
+  try {
+    const ref = doc(db, 'users', uid);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) throw new Error('This account no longer exists.');
+    const existing = snap.data() as Record<string, unknown>;
+    const payload: Record<string, unknown> = {
+      ...existing,
+      status,
+      updatedAt: new Date().toISOString(),
+    };
+    if (fields.role) payload.role = fields.role;
+    const facility = truncateStr(fields.facility, 64);
+    if (facility) payload.facility = facility;
+    await setDoc(ref, payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 

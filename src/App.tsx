@@ -26,7 +26,7 @@ const SuperadminPanel = lazy(() => import('./components/SuperadminPanel'));
 const TextAnalyticsDashboard = lazy(() =>
   import('./components/TextAnalyticsDashboard').then((m) => ({ default: m.TextAnalyticsDashboard }))
 );
-import { ensureUserProfile, findColleagueByPhoneNumber } from './services/accounts';
+import { ensureUserProfile } from './services/accounts';
 import { fetchVoCRecords, saveVoCRecord, batchSaveVoCRecords, appendVoCRecords, seedUserSampleData, deleteVoCRecords } from './data/surveyStore';
 import { clearLegacySharedStorage, getUserNotificationsStorageKey, getUserDashboardDatesKey } from './data/storageKeys';
 import { DateWindow, readDateWindow, resolveDateWindow } from './data/caseWork';
@@ -668,24 +668,22 @@ export default function App() {
   const [approvalMessage, setApprovalMessage] = useState<string | null>(null);
 
   const handleCheckApproval = async () => {
-    if (!currentUser || !currentUser.phoneNumber) return;
+    const fbUser = auth.currentUser;
+    if (!fbUser) return;
     setCheckingApproval(true);
     setApprovalMessage(null);
     try {
-      const freshProfile = await findColleagueByPhoneNumber(currentUser.phoneNumber);
-      if (freshProfile) {
-        if (freshProfile.status === 'approved' || !freshProfile.status) {
-          handleLogin(freshProfile);
-          setApprovalMessage('Your registration has been approved! Redirecting...');
-        } else {
-          setApprovalMessage('Your registration is still pending Superadmin approval. Please try again later.');
-        }
+      const fresh = await ensureUserProfile(fbUser);
+      if (fresh.status === 'approved' || !fresh.status) {
+        handleLogin(fresh);
+      } else if (fresh.status === 'rejected') {
+        setCurrentUser(fresh);
       } else {
-        setApprovalMessage('Colleague profile not found in database. Please log in again.');
+        setApprovalMessage('Not approved yet. Ask the superadmin to approve you, then check again.');
       }
     } catch (err) {
       console.error('Error checking approval status:', err);
-      setApprovalMessage('Failed to query database. Please check your internet connection.');
+      setApprovalMessage("Couldn't check right now. Check your internet connection and try again.");
     } finally {
       setCheckingApproval(false);
     }
@@ -708,110 +706,62 @@ export default function App() {
     return <PhoneAuthLogin onLoginSuccess={(user) => handleLogin(user)} />;
   }
 
-  // Block users who are awaiting superadmin approval
-  if (currentUser.status === 'pending') {
+  // Block people the superadmin hasn't approved yet (or has declined)
+  if (currentUser.status === 'pending' || currentUser.status === 'rejected') {
+    const declined = currentUser.status === 'rejected';
     return (
       <div className="min-h-screen bg-slate-900 flex items-center justify-center p-4 font-sans relative overflow-hidden">
-        {/* Background graphics */}
-        <div className="absolute top-0 left-0 w-full h-full opacity-5 pointer-events-none bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-amber-400 via-slate-900 to-slate-900" />
-        <div className="absolute -top-32 -right-32 w-96 h-96 rounded-full bg-amber-500/10 blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-32 -left-32 w-96 h-96 rounded-full bg-emerald-500/5 blur-3xl pointer-events-none" />
-
         <div className="w-full max-w-md bg-slate-800/80 backdrop-blur-md rounded-2xl border border-slate-700 shadow-2xl relative z-10 overflow-hidden text-center p-6 sm:p-8">
-          {/* DHL Highlight strip */}
-          <div className="h-2 bg-gradient-to-r from-amber-400 via-yellow-500 to-amber-400 absolute top-0 left-0 right-0" />
+          <div className="h-2 bg-[#FFCC00] absolute top-0 left-0 right-0" />
 
-          {/* Logo & Header */}
           <div className="flex flex-col items-center text-center mb-6 mt-4">
-            <img 
-              src="https://1000logos.net/wp-content/uploads/2018/08/DHL-emblem.jpg" 
-              alt="DHL Logo" 
-              referrerPolicy="no-referrer"
-              className="h-8 sm:h-10 w-auto object-contain rounded-md mb-3"
-            />
-            <h1 className="text-xl font-black text-white uppercase tracking-tight">
-              DHL Voice Workspace
-            </h1>
-            <p className="text-[11px] text-slate-400 font-bold uppercase tracking-wider mt-1">
-              Awaiting Superadmin Approval
+            <h1 className="text-xl font-black text-white uppercase tracking-tight">DHL Voice Workspace</h1>
+            <p className="text-[11px] text-slate-300 font-bold uppercase tracking-wider mt-1">
+              {declined ? 'Access declined' : 'Waiting for approval'}
             </p>
           </div>
 
-          <div className="p-4 bg-amber-400/10 border border-amber-400/20 rounded-xl text-amber-200 text-xs text-left mb-6 space-y-2">
-            <div className="font-extrabold text-white text-sm">Registration Received!</div>
-            <p>Welcome, <span className="font-bold text-amber-300">{currentUser.fullName}</span>.</p>
-            <p>Your profile is registered as <span className="font-bold text-white">Facility Agent</span> for the <span className="font-bold text-white">{currentUser.facility || 'PNHGTW'}</span> team.</p>
-            <p className="text-slate-300">To maintain the highest level of workspace security, a DHL Superadmin must review and approve your registration before you can access surveys and case follow-ups.</p>
+          <div className="p-4 bg-slate-900/60 border border-slate-700 rounded-xl text-slate-200 text-sm text-left mb-6 space-y-2">
+            <p>Hi <span className="font-bold text-white">{currentUser.fullName}</span>{currentUser.email ? <> ({currentUser.email})</> : null}.</p>
+            {declined ? (
+              <p>The superadmin has declined access for this account. If you think this is a mistake, contact them.</p>
+            ) : (
+              <>
+                <p>You're signed up. The superadmin needs to approve your account before you can open the dashboard.</p>
+                <p className="text-slate-400">Once they've approved you, press <span className="font-semibold text-slate-200">Check again</span>.</p>
+              </>
+            )}
           </div>
 
           {approvalMessage && (
-            <div className={`text-xs p-3 rounded-lg mb-5 border text-left ${
-              approvalMessage.includes('approved') 
-                ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300' 
-                : 'bg-slate-900/60 border-slate-700 text-slate-300'
-            }`}>
+            <div role="status" className="text-xs p-3 rounded-lg mb-5 border text-left bg-slate-900/60 border-slate-700 text-slate-300">
               {approvalMessage}
             </div>
           )}
 
           <div className="space-y-3">
-            <button
-              onClick={handleCheckApproval}
-              disabled={checkingApproval}
-              className="w-full bg-amber-400 hover:bg-amber-500 disabled:bg-slate-700 disabled:text-slate-500 text-slate-900 text-xs font-black uppercase tracking-wider py-3 rounded-lg flex items-center justify-center gap-1.5 transition-all shadow-md cursor-pointer"
-            >
-              {checkingApproval ? (
-                <>
-                  <RefreshCw className="w-4 h-4 animate-spin" />
-                  <span>Checking Status...</span>
-                </>
-              ) : (
-                <>
-                  <RefreshCw className="w-4 h-4" />
-                  <span>Check Approval Status</span>
-                </>
-              )}
-            </button>
-
-            <button
-              onClick={() => {
-                setActiveTab('analytics');
-              }}
-              className="w-full bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black uppercase tracking-wider py-3 rounded-lg flex items-center justify-center gap-1.5 transition-all shadow-md cursor-pointer"
-            >
-              <Presentation className="w-4 h-4 text-amber-300" />
-              <span>Open AI Text Analytics & PPTX Generator</span>
-            </button>
-
-            {records.length > 0 && (
+            {!declined && (
               <button
-                type="button"
-                onClick={() => exportMasterExcelWorkbook(records, currentUser)}
-                className="w-full bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold py-2.5 rounded-lg text-center cursor-pointer transition-colors flex items-center justify-center gap-1.5 shadow-xs"
-                title="Export your current updated workspace data into Excel (.xlsx) to preserve all your updates"
+                onClick={handleCheckApproval}
+                disabled={checkingApproval}
+                className="w-full bg-[#FFCC00] hover:bg-amber-300 disabled:bg-slate-700 disabled:text-slate-400 text-slate-900 text-sm font-bold py-3 rounded-lg flex items-center justify-center gap-1.5 transition-all shadow-md cursor-pointer"
               >
-                <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
-                <span>Export Current Database ({records.length} records)</span>
+                <RefreshCw className={`w-4 h-4 ${checkingApproval ? 'animate-spin' : ''}`} />
+                <span>{checkingApproval ? 'Checking...' : 'Check again'}</span>
               </button>
             )}
-
             <button
               onClick={handleLogout}
-              className="w-full border border-slate-700 hover:bg-slate-700/40 text-slate-300 text-xs font-bold py-2.5 rounded-lg text-center cursor-pointer transition-colors"
+              className="w-full border border-slate-600 hover:bg-slate-700/40 text-slate-200 text-sm font-semibold py-2.5 rounded-lg text-center cursor-pointer transition-colors"
             >
-              Log Out / Use Different Phone
+              Sign out
             </button>
-          </div>
-
-          {/* Secure details footer */}
-          <div className="mt-6 flex items-center gap-2 text-[9px] text-slate-400/80 border-t border-slate-700/50 pt-4 w-full justify-center text-center">
-            <ShieldAlert className="w-3.5 h-3.5 text-amber-500/70 shrink-0" />
-            <span>Notify your local DHL Superadmin to approve your registration instantly.</span>
           </div>
         </div>
       </div>
     );
   }
+
 
   // If activeTab is 'analytics', render dedicated full-screen TextAnalyticsDashboard scoped to currentUser.id
   if (activeTab === 'analytics') {

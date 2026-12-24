@@ -92,7 +92,8 @@ service cloud.firestore {
 
     function isValidUserProfileCreate(data, userId) {
       return hasValidUserProfileFields(data, userId)
-        && (isAdmin() || (data.role == 'Facility Agent' && data.status == 'approved'));
+        // New sign-ups wait for a superadmin: only an admin can create an approved profile.
+        && (isAdmin() || (data.role == 'Facility Agent' && data.status == 'pending'));
     }
 
     function isValidUserProfileUpdate(newData, oldData, userId) {
