@@ -49,6 +49,9 @@ export interface VoCRecord {
   stageUpdatedAt?: string; // ISO time of the last board move
   interaction?: string; // Interaction ID (e.g., PNHGTW)
   followUpComments?: string; // Additional comments column
+  closingNotes?: string; // Medallia "Notes": the team's note on the action taken when closing
+  followUpSystem?: string; // Medallia "Choose the system where the case will be followed up" (e.g. SPARK)
+  systemCaseId?: string; // Medallia "Case ID in the system" (e.g. CS81639685)
   deadline?: string;
   transaction?: string;
   alertType?: string;

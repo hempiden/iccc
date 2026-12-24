@@ -986,6 +986,24 @@ ${editTimeline.map((t, idx) => `[${idx + 1}] ${t.timestamp} - ${t.action} (PIC: 
                     )}
                   </div>
 
+                  {/* Team's closing note from Medallia */}
+                  {(record.closingNotes || record.systemCaseId) && (
+                    <section aria-label="Closing note" className="flex flex-col rounded-xl border-2 border-slate-200 overflow-hidden shadow-xs bg-white">
+                      <div className="bg-slate-50 px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold uppercase tracking-widest text-slate-500">Closing note</span>
+                        {record.systemCaseId && (
+                          <span className="text-[11px] font-bold text-slate-700 bg-white border border-slate-200 rounded px-2 py-0.5">
+                            {record.followUpSystem ? `${record.followUpSystem} · ` : ''}
+                            {record.systemCaseId}
+                          </span>
+                        )}
+                      </div>
+                      {record.closingNotes && (
+                        <div className="p-5 text-sm text-slate-700 bg-white leading-relaxed font-sans whitespace-pre-line">{record.closingNotes}</div>
+                      )}
+                    </section>
+                  )}
+
                   {/* Follow up comments / bulletins */}
                   {(editFollowUpComments || record.followUpComments) && (
                     <div className="flex flex-col rounded-xl border-2 border-slate-200 overflow-hidden shadow-xs bg-white">

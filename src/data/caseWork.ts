@@ -62,6 +62,10 @@ export function mergeUploadedRecord(
       (merged as any)[field] = kept;
     }
   }
+  // Medallia's closing note and case ID: keep them when the new export has no such column.
+  for (const field of ['closingNotes', 'followUpSystem', 'systemCaseId'] as const) {
+    if (!merged[field] && existing[field]) merged[field] = existing[field];
+  }
   return merged;
 }
 
