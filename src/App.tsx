@@ -1361,6 +1361,8 @@ export default function App() {
             userId={currentUser.id}
             currentUser={currentUser}
             autoDownload={slideShowDownload}
+            dateRange={{ start: sliderStart, end: sliderEnd, min: safeMin, max: safeMax }}
+            onDateRangeChange={(s, e) => saveDates({ start: s <= safeMin ? null : s, end: e >= safeMax ? null : e })}
             onClose={() => { setShowSlideShow(false); setSlideShowDownload(false); }}
           />
         </Suspense>

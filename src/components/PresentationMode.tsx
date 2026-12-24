@@ -8,6 +8,7 @@ import PowerBiMirror from './PowerBiMirror';
 import { TextAnalyticsDashboard } from './TextAnalyticsDashboard';
 import VocMatrixSlide from './VocMatrixSlide';
 import FitToScreen from './FitToScreen';
+import PresentationDates, { type DateRange } from './PresentationDates';
 import PresentCasePicker from './PresentCasePicker';
 import FacilitySlicer from './FacilitySlicer';
 import { getUserPresentationKey } from '../data/storageKeys';
@@ -24,6 +25,9 @@ interface PresentationModeProps {
   onClose: () => void;
   /** Start the PowerPoint download as soon as the slides are ready (from the dashboard's Export menu). */
   autoDownload?: boolean;
+  /** The dashboard's period, changeable from the slides. */
+  dateRange?: DateRange;
+  onDateRangeChange?: (start: number, end: number) => void;
 }
 
 type Slide =
@@ -36,7 +40,7 @@ const isClosed = (r: VoCRecord) => r.status === 'Completed' || (r.status as stri
  * Full-screen slide show of the dashboard. Every slide is the live chart, not a picture,
  * so pointing at a bar or a phrase still shows its numbers.
  */
-export default function PresentationMode({ records, allRecords, userId, currentUser, onClose, autoDownload = false }: PresentationModeProps) {
+export default function PresentationMode({ records, allRecords, userId, currentUser, onClose, autoDownload = false, dateRange, onDateRangeChange }: PresentationModeProps) {
   const closed = useMemo(() => records.filter(isClosed), [records]);
   // Which NPS groups and cases to present, remembered on this computer for this user.
   const choiceKey = getUserPresentationKey(userId);
@@ -247,6 +251,7 @@ export default function PresentationMode({ records, allRecords, userId, currentU
             className="p-2 rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer">
             <ChevronRight className="w-4 h-4" />
           </button>
+          {dateRange && onDateRangeChange && <PresentationDates range={dateRange} onChange={onDateRangeChange} />}
           <button type="button" onClick={() => setShowPicker(v => !v)} aria-expanded={showPicker}
             title="Choose which cases to present"
             className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-sm cursor-pointer ${showPicker ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 text-slate-700 hover:bg-slate-50'}`}>
