@@ -1,4 +1,4 @@
-import { VoCRecord } from '../types';
+import { VoCRecord, CaseStage } from '../types';
 import { parseActionDetails } from '../utils/parser';
 
 export type CaseStatus = VoCRecord['status'];
@@ -21,6 +21,8 @@ export function normaliseStatus(value: unknown): CaseStatus | null {
 /** The fields the team edits in the app (case screen). */
 export const CASE_WORK_FIELDS = [
   'status',
+  'stage',
+  'stageUpdatedAt',
   'owner',
   'deadline',
   'customSummary',
@@ -55,7 +57,7 @@ export function mergeUploadedRecord(
   for (const field of CASE_WORK_FIELDS) {
     const kept = existing[field];
     const hasKept = Array.isArray(kept) ? kept.length > 0 : kept !== undefined && kept !== null && kept !== '';
-    if (field === 'status' && reopened) continue;
+    if ((field === 'status' || field === 'stage' || field === 'stageUpdatedAt') && reopened) continue;
     if (field === 'status' || hasKept) {
       (merged as any)[field] = kept;
     }
@@ -89,4 +91,43 @@ export function resolveDateWindow(saved: DateWindow, min: number, max: number): 
     end = max;
   }
   return { start, end };
+}
+
+/** Board columns, in the order a survey moves through them. */
+export const CASE_STAGES: { id: CaseStage; label: string; hint: string }[] = [
+  { id: 'new', label: 'New surveys', hint: 'Not picked up yet' },
+  { id: 'assigned', label: 'Assigned', hint: 'Has a person in charge' },
+  { id: 'escalated', label: 'Escalated', hint: 'Raised to a lead or another team' },
+  { id: 'facility', label: 'Facility alerted', hint: 'Sent to the facility to act' },
+  { id: 'action', label: 'In action', hint: 'Fix or follow-up under way' },
+  { id: 'closed', label: 'Closed', hint: 'Customer followed up, case done' },
+  { id: 'summary', label: 'Summary updated', hint: 'Management summary written' },
+];
+
+const STAGE_IDS = new Set(CASE_STAGES.map(s => s.id));
+
+/**
+ * The column a survey sits in. A move the team made wins; otherwise it is
+ * placed from its case status and owner, so nothing has to be sorted by hand
+ * the first time the board opens.
+ */
+export function stageOf(r: Pick<VoCRecord, 'stage' | 'status' | 'owner' | 'customSummary'>): CaseStage {
+  if (r.stage && STAGE_IDS.has(r.stage)) return r.stage;
+  if (r.status === 'Completed') return r.customSummary?.trim() ? 'summary' : 'closed';
+  if (r.status === 'In Progress') return 'action';
+  const owner = (r.owner || '').trim().toLowerCase();
+  if (owner && owner !== 'unassigned' && owner !== 'n/a') return 'assigned';
+  return 'new';
+}
+
+/** The case status that goes with a column, so the list view and charts agree with the board. */
+export function statusForStage(stage: CaseStage): VoCRecord['status'] {
+  if (stage === 'new') return 'New';
+  if (stage === 'closed' || stage === 'summary') return 'Completed';
+  return 'In Progress';
+}
+
+/** A record moved to another column (status kept in step, time stamped). */
+export function moveToStage(r: VoCRecord, stage: CaseStage, now: Date = new Date()): VoCRecord {
+  return { ...r, stage, status: statusForStage(stage), stageUpdatedAt: now.toISOString() };
 }

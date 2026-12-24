@@ -58,6 +58,7 @@ function mapRecordToRow(r: VoCRecord) {
     'Action Summary': r.actionSummary || '',
     'Follow-up Owner': r.owner,
     'Case Status': r.status,
+    'Board Stage': r.stage || '',
     'Assigned Facility / Interaction': r.interaction || '',
     'Target Deadline': r.deadline || (r.timeline && r.timeline[0]?.deadline) || '',
     'Transaction Name': r.transactionName || '',

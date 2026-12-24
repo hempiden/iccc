@@ -1,9 +1,9 @@
 import React, { useState, useRef } from 'react';
 import type { WorkBook } from 'xlsx';
 import { Upload, FileSpreadsheet, AlertCircle, CheckCircle, HelpCircle, Download, Database, MessageSquare } from 'lucide-react';
-import { VoCRecord, ActionOwner, VoCComment, TimelineEvent } from '../types';
+import { VoCRecord, ActionOwner, VoCComment, TimelineEvent, CaseStage } from '../types';
 import { parseActionDetails, inferStatus, statusFromLog, getNPSCategory, classifyTopic, analyzeSentiment, formatTargetDeadline } from '../utils/parser';
-import { mergeUploadedRecord, normaliseStatus } from '../data/caseWork';
+import { mergeUploadedRecord, normaliseStatus, CASE_STAGES } from '../data/caseWork';
 import { exportMasterExcelWorkbook } from '../utils/excelDatabase';
 import { fetchVoCRecords, fetchTopicRecords, replaceTopicRecords } from '../data/surveyStore';
 import { isTopicFile, topicRowsToRecords, mergeTopicRecords, countLinked } from '../data/topicImport';
@@ -368,6 +368,7 @@ export default function ExcelUploader({ onRecordsLoaded, onAppendRecords, curren
           const actionSummaryVal = findValueByHeader(row, ['Action Summary', 'Resolution Summary', 'Actions Summary', 'Resolution Note']);
           const caseStatusVal = findValueByHeader(row, ['Case Status', 'status', 'Alert Status', 'Status', 'CaseStatus']);
           const deadlineVal = findValueByHeader(row, ['Target Deadline', 'Deadline', 'TargetDeadline']);
+          const stageVal = String(findValueByHeader(row, ['Board Stage']) ?? '').trim();
           const commentsJsonVal = findValueByHeader(row, ['In-System Comments JSON', 'Comments JSON', 'Comments Array', 'comments']);
           const timelineJsonVal = findValueByHeader(row, ['Timeline Events JSON', 'Timeline JSON', 'Timeline Array']);
 
@@ -513,6 +514,7 @@ export default function ExcelUploader({ onRecordsLoaded, onAppendRecords, curren
             comments,
             owner,
             status: statusVal,
+            ...(CASE_STAGES.some(st => st.id === stageVal) ? { stage: stageVal as CaseStage } : {}),
             interaction,
             followUpComments,
             deadline: deadlineVal

@@ -1135,6 +1135,7 @@ export default function App() {
                     <Suspense fallback={<ScreenLoading />}><PowerBiMirror 
                       records={filteredByTimelineAndChannel} 
                       onSelectRecord={(r) => setSelectedRecordId(r.id)} 
+                      onUpdateRecord={handleUpdateRecord}
                       onDeleteRecords={handleDeleteRecords}
                       presentationMode={presentationMode}
                       onTogglePresentationMode={setPresentationMode}
