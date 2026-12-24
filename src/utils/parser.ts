@@ -388,3 +388,15 @@ export function getSurveyUrl(id: string): string {
   const cleanId = getCleanSurveyId(id);
   return `https://dhl.medallia.eu/sso/dhl/applications/ex_WEB-9/pages/435?roleId=556&v.id=%22${encodeURIComponent(cleanId)}%22`;
 }
+
+export type SurveyChannel = 'SVC' | 'ASC' | 'GTW';
+
+/** Which survey a response belongs to, read from its "Interaction Facility"
+ *  (e.g. PNHSVC → SVC). null when the facility is missing or unknown. */
+export function surveyOfFacility(facility: string | undefined | null): SurveyChannel | null {
+  const f = String(facility ?? '').toUpperCase();
+  if (f.includes('SVC')) return 'SVC';
+  if (f.includes('ASC')) return 'ASC';
+  if (f.includes('GTW')) return 'GTW';
+  return null;
+}
