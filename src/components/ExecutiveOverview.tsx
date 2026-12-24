@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Presentation } from 'lucide-react';
 import { VoCRecord, ActionOwner } from '../types';
 import { exportExecutiveSummarySlideToPowerPoint, exportVoCToPowerPoint, exportTransactionAnalyticsSlideToPowerPoint } from '../utils/pptxExport';
+import { exportFailedMessage } from '../utils/pptxFile';
 import TransactionOverview from './TransactionOverview';
 import TransactionInsights from './TransactionInsights';
 import NpsByTransaction from './NpsByTransaction';
@@ -89,6 +90,7 @@ export default function ExecutiveOverview({
       else await exportVoCToPowerPoint(records, undefined, currentUser, opts);
     } catch (err) {
       console.error('PPT export error:', err);
+      alert(exportFailedMessage(err));
     } finally {
       setIsExporting(false);
       setShowExportMenu(false);

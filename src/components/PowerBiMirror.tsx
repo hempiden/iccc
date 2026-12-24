@@ -9,6 +9,7 @@ import { VoCRecord, TimelineEvent, ActionOwner } from '../types';
 import { getSurveyUrl, getCleanSurveyId, getSurveyIdSuffix, formatTargetDeadline, getFollowUpTag, surveyOfFacility } from '../utils/parser';
 import { exportFilteredExcelWorkbook, exportFilteredCSV } from '../utils/excelDatabase';
 import { exportVoCToPowerPoint, exportExecutiveSummarySlideToPowerPoint } from '../utils/pptxExport';
+import { exportFailedMessage } from '../utils/pptxFile';
 import { motion, AnimatePresence } from 'motion/react';
 import CaseKanban from './CaseKanban';
 
@@ -460,6 +461,7 @@ export default function PowerBiMirror({
       }
     } catch (err) {
       console.error('Export failed:', err);
+      alert(exportFailedMessage(err));
     } finally {
       setIsExporting(false);
       setShowExportMenu(false);
