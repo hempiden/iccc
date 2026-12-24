@@ -9,11 +9,10 @@ import { TextAnalyticsDashboard } from './TextAnalyticsDashboard';
 import VocMatrixSlide from './VocMatrixSlide';
 import FitToScreen from './FitToScreen';
 import PresentCasePicker from './PresentCasePicker';
-import FacilitySlicer from './FacilitySlicer';
 import { getUserPresentationKey } from '../data/storageKeys';
 import type { IcccSlideInput } from '../utils/textAnalyticsPptx';
 import { exportFailedMessage } from '../utils/pptxFile';
-import { NO_SLIDE_FILTER, PresentChoice, SlideFilter, inDateRange, lastMonths, presentedCases, readChoice, sliceRecords } from '../utils/presentCases';
+import { PresentChoice, inDateRange, lastMonths, presentedCases, readChoice } from '../utils/presentCases';
 
 interface PresentationModeProps {
   /** The responses the dashboard is showing (same period and channel filters). */
@@ -72,9 +71,7 @@ export default function PresentationMode({ records, allRecords, userId, currentU
   }, [cases]);
 
   // Slicers on the "NPS by facility" slide (ticked cases when any, else every response).
-  const [slideFilter, setSlideFilter] = useState<SlideFilter>(NO_SLIDE_FILTER);
   const facilityBase = useMemo(() => (cases.length ? inDateRange(cases, from, to) : pageRecords), [cases, pageRecords, from, to]);
-  const facilityRecords = useMemo(() => sliceRecords(facilityBase, { ...slideFilter, from: '', to: '' }), [facilityBase, slideFilter]);
 
   const [index, setIndex] = useState(0);
   const last = slides.length - 1;
@@ -292,11 +289,10 @@ export default function PresentationMode({ records, allRecords, userId, currentU
         {slide.kind === 'facility' ? (
           // Charts on top, the survey list scrolls inside the screen below them.
           <div className="h-full max-w-[1600px] mx-auto flex flex-col">
-            <FacilitySlicer records={facilityBase} value={slideFilter} onChange={setSlideFilter} />
             <div className="flex-1 min-h-0">
               <PowerBiMirror
                 records={pageRecords}
-                listRecords={facilityRecords}
+                listRecords={facilityBase}
                 chartWeeks={datesChosen ? 53 : 12}
                 compareRecords={allRecords ?? records}
                 currentUser={currentUser}
