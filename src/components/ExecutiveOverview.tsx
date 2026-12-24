@@ -25,6 +25,8 @@ import { NpsGaugeCard, NpsTrendCard } from './charts/ClassicNpsCards';
 interface ExecutiveOverviewProps {
   records: VoCRecord[];
   allRecords?: VoCRecord[];
+  /** The same filters as records over every date: last-year comparisons read it, so they stay complete. */
+  historyRecords?: VoCRecord[];
   currentUser?: ActionOwner | null;
   onSelectTransactionFilter?: (transactionName: string | null) => void;
   selectedTransactionFilter?: string | null;
@@ -44,6 +46,7 @@ export type Section = 'all' | 'trends' | 'transactions' | 'drivers';
 export default function ExecutiveOverview({
   records,
   allRecords,
+  historyRecords,
   currentUser,
   onSelectTransactionFilter,
   selectedTransactionFilter,
@@ -79,12 +82,12 @@ export default function ExecutiveOverview({
 
   const total = records.length;
   const period = useMemo(() => dataPeriod(records), [records]);
-  const comparison = useMemo(() => periodComparison(records), [records]);
+  const comparison = useMemo(() => periodComparison(records, historyRecords), [records, historyRecords]);
   const overall = useMemo(() => npsBreakdown(records), [records]);
   const avgRecommend = useMemo(() => average(records.map(r => r.likelihood)), [records]);
   const easeValues = useMemo(() => records.map(r => r.easeOfUse).filter((v): v is number => typeof v === 'number'), [records]);
   const avgEase = useMemo(() => average(easeValues), [easeValues]);
-  const trend = useMemo(() => trendBuckets(records, interval), [records, interval]);
+  const trend = useMemo(() => trendBuckets(records, interval, historyRecords), [records, interval, historyRecords]);
 
   const handleExportPPT = async (mode: 'summary' | 'transactions' | 'full') => {
     if (total === 0) return;
@@ -255,7 +258,7 @@ export default function ExecutiveOverview({
       )}
 
       {(section === 'all' || section === 'transactions') && (
-        <NpsByTransaction records={records} selected={selectedTransactionFilter} onSelect={onSelectTransactionFilter} />
+        <NpsByTransaction records={records} history={historyRecords} selected={selectedTransactionFilter} onSelect={onSelectTransactionFilter} />
       )}
 
       {(section === 'all' || section === 'transactions') && (
