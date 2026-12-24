@@ -718,11 +718,10 @@ function addICCCExecutiveSlide(
   const tableW = 5.98;
   const themeRuns = (h: TopicHighlightSummary, countColor: string) => {
     const themes = h.themes || [];
-    if (themes.length === 0) return [{ text: 'Too few comments to find repeated words.', options: { color: SLATE_LIGHT, italic: true } }];
+    if (themes.length === 0) return [{ text: 'No clear concern in these comments yet.', options: { color: SLATE_LIGHT, italic: true } }];
     const runs: any[] = [];
     themes.forEach((th, i) => {
       runs.push({ text: th.phrase, options: { bold: true, color: SLATE_DARK } });
-      runs.push({ text: ` ${th.count}`, options: { bold: true, color: countColor } });
       if (i < themes.length - 1) runs.push({ text: '   ·   ', options: { color: SLATE_MUTED } });
     });
     return runs;
@@ -775,7 +774,7 @@ function addICCCExecutiveSlide(
     items.forEach((h, i) => {
       const impact = typeof h.impactScore === 'number' ? `${h.impactScore > 0 ? '+' : ''}${h.impactScore.toFixed(1)}` : '';
       notes.push(`${i + 1}. ${h.topic} ${impact ? `(impact ${impact}` : '('}${h.responses ? `, ${h.responses} responses` : ''})`);
-      if (h.themes?.length) notes.push(`   Repeated words: ${h.themes.map(t => `${t.phrase} (${t.count})`).join(', ')}`);
+      if (h.themes?.length) notes.push(`   What customers say: ${h.themes.map(t => `${t.phrase} (${t.count} responses)`).join(', ')}`);
       const phrases = (h.subTopicHighlights || []).flatMap(sh => sh.contributingPhrases || []).slice(0, 3);
       phrases.forEach(cp => notes.push(`   - Survey ${cp.surveyId} (${cp.score}/10): "${cp.fullComment || cp.selectedPhrase}"`));
     });

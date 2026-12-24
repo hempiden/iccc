@@ -1,7 +1,9 @@
-// A repeated-words chip ("on time 10") that shows, on hover or keyboard focus,
-// every response behind the number: Survey ID (opens Medallia), the transaction
-// it was about, and the customer's full comment with the words marked.
+// A chip naming what customers say ("High duty and tax charges") that shows, on
+// hover or keyboard focus, every response behind it: Survey ID (opens Medallia),
+// the transaction it was about, and the customer's full comment with the words
+// that say it marked.
 
+import { createPortal } from 'react-dom';
 import React, { useId, useLayoutEffect, useRef, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { getCleanSurveyId, getSurveyUrl } from '../utils/parser';
@@ -13,12 +15,15 @@ export interface ThemeChipExample {
 
 interface Props {
   phrase: string;
-  count: number;
+  /** Shown on the chip only when given; the hover box always says how many responses. */
+  count?: number;
   examples?: ThemeChipExample[];
+  /** Patterns to mark in each comment; without them the phrase's words are marked. */
+  cues?: RegExp[];
   /** Survey ID (clean) → transaction name, from the uploaded survey file. */
   transactionOf?: (surveyId: string) => string | undefined;
   chipClass: string;
-  countClass: string;
+  countClass?: string;
 }
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -48,7 +53,29 @@ export function markPhrase(text: string, phrase: string): { text: string; mark: 
   return out;
 }
 
-const ThemeChip: React.FC<Props> = ({ phrase, count, examples = [], transactionOf, chipClass, countClass }) => {
+/** Split text into plain / marked parts where any of the patterns match. */
+export function markCues(text: string, cues: RegExp[]): { text: string; mark: boolean }[] {
+  const spans: [number, number][] = [];
+  for (const cue of cues) {
+    const re = new RegExp(cue.source, cue.flags.includes('g') ? cue.flags : `${cue.flags}g`);
+    for (const m of text.matchAll(re)) if (m[0]) spans.push([m.index ?? 0, (m.index ?? 0) + m[0].length]);
+  }
+  if (spans.length === 0) return [{ text, mark: false }];
+  spans.sort((a, b) => a[0] - b[0]);
+  const out: { text: string; mark: boolean }[] = [];
+  let last = 0;
+  for (const [a, b] of spans) {
+    if (b <= last) continue;
+    const start = Math.max(a, last);
+    if (start > last) out.push({ text: text.slice(last, start), mark: false });
+    out.push({ text: text.slice(start, b), mark: true });
+    last = b;
+  }
+  if (last < text.length) out.push({ text: text.slice(last), mark: false });
+  return out;
+}
+
+const ThemeChip: React.FC<Props> = ({ phrase, count, examples = [], cues, transactionOf, chipClass, countClass = '' }) => {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ left: number; top: number; up: boolean } | null>(null);
   const anchor = useRef<HTMLSpanElement>(null);
@@ -85,19 +112,19 @@ const ThemeChip: React.FC<Props> = ({ phrase, count, examples = [], transactionO
         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold cursor-help focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 ${chipClass}`}
       >
         {phrase}
-        <span className={`tabular-nums font-bold ${countClass}`}>{count}</span>
+        {count !== undefined && <span className={`tabular-nums font-bold ${countClass}`}>{count}</span>}
       </span>
-      {open && pos && examples.length > 0 && (
+      {open && pos && examples.length > 0 && createPortal(
         <div
           id={popId}
           role="tooltip"
           onMouseEnter={show}
           onMouseLeave={hide}
           style={{ position: 'fixed', left: pos.left, top: pos.top, width: Math.min(420, window.innerWidth - 16), transform: pos.up ? 'translateY(-100%)' : undefined }}
-          className="z-50 rounded-lg border border-slate-200 bg-white shadow-xl text-left"
+          className="z-[100] rounded-lg border border-slate-200 bg-white shadow-xl text-left"
         >
           <div className="px-3 py-2 border-b border-slate-100 text-xs text-slate-600">
-            <span className="font-bold text-slate-900">“{phrase}”</span> in {count} {count === 1 ? 'response' : 'responses'}
+            <span className="font-bold text-slate-900">{phrase}</span> · {examples.length} {examples.length === 1 ? 'response' : 'responses'}
           </div>
           <ul className="max-h-72 overflow-y-auto divide-y divide-slate-100">
             {examples.map(ex => {
@@ -119,7 +146,7 @@ const ThemeChip: React.FC<Props> = ({ phrase, count, examples = [], transactionO
                     {tx && <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-medium">{tx}</span>}
                   </div>
                   <p className="mt-1 text-xs leading-relaxed text-slate-800 whitespace-pre-line">
-                    {markPhrase(ex.text, phrase).map((part, i) =>
+                    {(cues?.length ? markCues(ex.text, cues) : markPhrase(ex.text, phrase)).map((part, i) =>
                       part.mark ? (
                         <mark key={i} className="bg-amber-100 text-slate-900 rounded-sm px-0.5 font-semibold">
                           {part.text}
@@ -133,7 +160,9 @@ const ThemeChip: React.FC<Props> = ({ phrase, count, examples = [], transactionO
               );
             })}
           </ul>
-        </div>
+        </div>,
+        // Outside any zoomed slide, and inside the full-screen element when presenting.
+        (document.fullscreenElement as HTMLElement | null) ?? document.body,
       )}
     </span>
   );

@@ -60,7 +60,8 @@ import {
 } from '../utils/vocDateLookup';
 import { exportTextAnalyticsToPowerPoint } from '../utils/textAnalyticsPptx';
 import { ImpactDivergingChart, toImpactBars } from './charts/ImpactDivergingChart';
-import { keyThemes } from '../utils/keyThemes';
+import { concernGroups, responseKey, responseText, type AiMatches } from '../utils/concerns';
+import { matchConcerns } from '../utils/concernAi';
 import ThemeChip from './ThemeChip';
 import { getCleanSurveyId } from '../utils/parser';
 import { fetchTopicRecords, replaceTopicRecords, fetchTopicHighlights, saveTopicHighlights } from '../data/surveyStore';
@@ -294,6 +295,34 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
       return true;
     });
   }, [records, startDate, endDate, minDate, maxDate]);
+
+  // Comments grouped by meaning: the rules answer at once, the in-browser AI
+  // model refines the groups when it has read the comments (nothing leaves the computer).
+  const [aiMatches, setAiMatches] = useState<AiMatches | undefined>();
+  useEffect(() => {
+    let alive = true;
+    const seen = new Set<string>();
+    const inputs: { key: string; text: string; polarity: 'positive' | 'negative' }[] = [];
+    for (const r of filteredRecords) {
+      const polarity = r.sentiment === 'NEGATIVE' ? 'negative'
+        : (r.sentiment === 'POSITIVE' || r.sentiment === 'STRONGLY_POSITIVE') ? 'positive' : null;
+      const text = polarity && responseText(r);
+      if (!polarity || !text) continue;
+      const key = responseKey(r);
+      if (seen.has(`${polarity}:${key}`)) continue;
+      seen.add(`${polarity}:${key}`);
+      inputs.push({ key, text, polarity });
+    }
+    if (inputs.length === 0) return;
+    matchConcerns(inputs).then(found => {
+      if (!alive || !found) return;
+      // One map for both sides; concernGroups keeps only the side it is asked for.
+      const merged: AiMatches = new Map();
+      for (const [k, ids] of found) merged.set(k, [...(merged.get(k) || []), ...ids]);
+      setAiMatches(merged);
+    });
+    return () => { alive = false; };
+  }, [filteredRecords]);
 
   const isAllTime = filteredRecords.length === records.length && (
     (!startDate || startDate <= minDate) && (!endDate || endDate >= maxDate)
@@ -792,11 +821,11 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
         parentTopic: parentLabel,
         impactScore: t.impactScore,
         subTopicHighlights,
-        themes: keyThemes(getMatchingCasesForAspect(topicLabel, topicLabel, undefined, parentLabel, t.name), 'positive'),
+        themes: concernGroups(getMatchingCasesForAspect(topicLabel, topicLabel, undefined, parentLabel, t.name), 'positive', aiMatches),
         responses: t.volume
       };
     });
-  }, [analytics.topSubTopics, highlights.top3, isAllTime, filteredRecords]);
+  }, [analytics.topSubTopics, highlights.top3, isAllTime, filteredRecords, aiMatches]);
 
   // Update top highlights when edited in UI
   const handleUpdateTopHighlight = (topicLabel: string, sIdx: number, newSummary: string) => {
@@ -896,11 +925,11 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
         parentTopic: parentLabel,
         impactScore: t.impactScore,
         subTopicHighlights,
-        themes: keyThemes(getMatchingCasesForAspect(topicLabel, topicLabel, undefined, parentLabel, t.name), 'negative'),
+        themes: concernGroups(getMatchingCasesForAspect(topicLabel, topicLabel, undefined, parentLabel, t.name), 'negative', aiMatches),
         responses: t.volume
       };
     });
-  }, [analytics.bottomSubTopics, highlights.bottom3, showAllChartFrictionTopics, isAllTime, filteredRecords]);
+  }, [analytics.bottomSubTopics, highlights.bottom3, showAllChartFrictionTopics, isAllTime, filteredRecords, aiMatches]);
 
   // Update bottom highlights when edited in UI
   const handleUpdateBottomHighlight = (topicLabel: string, sIdx: number, newSummary: string) => {
@@ -1199,7 +1228,7 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
               {section.title}
             </div>
             <div className="px-4 py-1.5 bg-slate-50 border-b border-slate-200 text-[11px] text-slate-500">
-              What customers say again and again · number = responses that say it
+              What customers are telling us, grouped by meaning · point at one to read the comments
             </div>
             <div className="divide-y divide-slate-100">
               {section.items.length === 0 && (
@@ -1223,8 +1252,8 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
                           <ThemeChip
                             key={th.phrase}
                             phrase={th.phrase}
-                            count={th.count}
                             examples={th.examples}
+                            cues={'cues' in th ? th.cues : undefined}
                             transactionOf={transactionOf}
                             chipClass={section.chip}
                             countClass={section.count}
@@ -1232,7 +1261,7 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
                         ))}
                       </div>
                     ) : (
-                      <p className="text-xs text-slate-500">Too few comments to find repeated words.</p>
+                      <p className="text-xs text-slate-500">No clear concern in these comments yet.</p>
                     )}
                     <button
                       type="button"
