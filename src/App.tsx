@@ -502,6 +502,13 @@ export default function App() {
     });
   }, [records, sliderStart, sliderEnd, channelFilter, facilityFilter, transactionFilter]);
 
+  // Presentation mode has its own single date filter, so it gets every date here.
+  const filteredByChannelOnly = React.useMemo(() => records.filter(r =>
+    (channelFilter === 'All' || r.responseFeedbackChannel === channelFilter) &&
+    (facilityFilter === 'All' || facilityOf(r) === facilityFilter) &&
+    (transactionFilter === 'All' || r.transactionName === transactionFilter || r.transaction === transactionFilter),
+  ), [records, channelFilter, facilityFilter, transactionFilter]);
+
   // Dynamic Timeline & Status & Channel & Transaction Filtering - used for Lists, Sidebars and Tables
   const filteredByTimeline = React.useMemo(() => {
     return filteredByTimelineAndChannel.filter(r => {
@@ -1356,13 +1363,11 @@ export default function App() {
       {showSlideShow && (
         <Suspense fallback={<ScreenLoading />}>
           <PresentationMode
-            records={filteredByTimelineAndChannel}
+            records={filteredByChannelOnly}
             allRecords={records}
             userId={currentUser.id}
             currentUser={currentUser}
             autoDownload={slideShowDownload}
-            dateRange={{ start: sliderStart, end: sliderEnd, min: safeMin, max: safeMax }}
-            onDateRangeChange={(s, e) => saveDates({ start: s <= safeMin ? null : s, end: e >= safeMax ? null : e })}
             onClose={() => { setShowSlideShow(false); setSlideShowDownload(false); }}
           />
         </Suspense>
