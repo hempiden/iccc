@@ -401,10 +401,14 @@ export function surveyOfFacility(facility: string | undefined | null): SurveyCha
   return null;
 }
 
-export const FACILITY_NOT_SET = 'Not set';
+export const FACILITY_OTHER = 'Other';
 
-/** A response's Interaction Facility as shown in the slicer (e.g. "PNHSVC"). */
+/**
+ * A response's Interaction Facility as shown in the slicer. Only Phnom Penh
+ * facilities (PNH…) are under the team's control, so each gets its own chip;
+ * anything else (other countries' facilities, or none) is grouped as "Other".
+ */
 export function facilityOf(r: { interaction?: string }): string {
   const f = String(r.interaction ?? '').trim().toUpperCase();
-  return f || FACILITY_NOT_SET;
+  return f.startsWith('PNH') ? f : FACILITY_OTHER;
 }
