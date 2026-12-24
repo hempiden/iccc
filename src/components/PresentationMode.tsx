@@ -1,0 +1,217 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, X, Maximize2, Minimize2 } from 'lucide-react';
+import { VoCRecord, ActionOwner } from '../types';
+import ExecutiveOverview from './ExecutiveOverview';
+import NpsByTransaction from './NpsByTransaction';
+import DriverScores from './DriverScores';
+import PowerBiMirror from './PowerBiMirror';
+import { TextAnalyticsDashboard } from './TextAnalyticsDashboard';
+import ActionMatrixCard from './ActionMatrixCard';
+
+interface PresentationModeProps {
+  /** The responses the dashboard is showing (same period and channel filters). */
+  records: VoCRecord[];
+  allRecords?: VoCRecord[];
+  userId: string;
+  currentUser?: ActionOwner | null;
+  onClose: () => void;
+}
+
+type Slide =
+  | { kind: 'summary' | 'transactions' | 'drivers' | 'facility' | 'topics'; title: string }
+  | { kind: 'case'; title: string; record: VoCRecord; caseNumber: number; caseCount: number };
+
+const isClosed = (r: VoCRecord) => r.status === 'Completed' || (r.status as string) === 'Closed';
+
+/**
+ * Full-screen slide show of the dashboard. Every slide is the live chart, not a picture,
+ * so pointing at a bar or a phrase still shows its numbers.
+ */
+export default function PresentationMode({ records, allRecords, userId, currentUser, onClose }: PresentationModeProps) {
+  const cases = useMemo(() => records.filter(isClosed), [records]);
+
+  const slides = useMemo<Slide[]>(() => {
+    const list: Slide[] = [
+      { kind: 'summary', title: 'Summary' },
+      { kind: 'transactions', title: 'NPS by transaction' },
+      { kind: 'drivers', title: 'NPS by key driver' },
+      { kind: 'facility', title: 'NPS by facility' },
+      { kind: 'topics', title: 'Top and bottom topics' },
+    ];
+    cases.forEach((record, i) =>
+      list.push({ kind: 'case', title: 'Detail VOC', record, caseNumber: i + 1, caseCount: cases.length }),
+    );
+    if (cases.length === 0) list.push({ kind: 'case', title: 'Detail VOC', record: null as unknown as VoCRecord, caseNumber: 0, caseCount: 0 });
+    return list;
+  }, [cases]);
+
+  const [index, setIndex] = useState(0);
+  const last = slides.length - 1;
+  const go = useCallback((i: number) => setIndex(Math.max(0, Math.min(last, i))), [last]);
+  const slide = slides[Math.min(index, last)];
+
+  const [showMenu, setShowMenu] = useState(false);
+  const [isFull, setIsFull] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+
+  // Keyboard: arrows / Page keys / space move, Home/End jump, Esc leaves.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); go(index + 1); }
+      else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(index - 1); }
+      else if (e.key === 'Home') { e.preventDefault(); go(0); }
+      else if (e.key === 'End') { e.preventDefault(); go(last); }
+      else if (e.key === 'Escape') {
+        if (showMenu) setShowMenu(false);
+        else if (!document.fullscreenElement) onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [index, last, go, onClose, showMenu]);
+
+  // Keep the page behind still while presenting.
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    rootRef.current?.focus();
+    return () => { document.body.style.overflow = prev; };
+  }, []);
+
+  useEffect(() => {
+    const onFs = () => setIsFull(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', onFs);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFs);
+      if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    };
+  }, []);
+
+  useEffect(() => { bodyRef.current?.scrollTo({ top: 0 }); }, [index]);
+
+  const toggleFull = () => {
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    else rootRef.current?.requestFullscreen?.().catch(() => {});
+  };
+
+  // Jump menu: the five overview slides, then the first case.
+  const menu = slides
+    .map((s, i) => ({ s, i }))
+    .filter(({ s }) => s.kind !== 'case' || s.caseNumber <= 1);
+
+  const subtitle =
+    slide.kind === 'case'
+      ? slide.caseCount > 0 ? `Case ${slide.caseNumber} of ${slide.caseCount}` : 'No closed cases'
+      : `${records.length} response${records.length === 1 ? '' : 's'}`;
+
+  return (
+    <div
+      ref={rootRef}
+      tabIndex={-1}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Presentation mode"
+      className="fixed inset-0 z-[90] bg-slate-100 flex flex-col outline-none"
+    >
+      {/* Top bar */}
+      <header className="h-14 shrink-0 bg-white border-b border-slate-200 flex items-center gap-3 px-4 sm:px-6">
+        <div className="relative min-w-0">
+          <button
+            type="button"
+            onClick={() => setShowMenu(v => !v)}
+            aria-expanded={showMenu}
+            aria-haspopup="menu"
+            className="flex items-center gap-2 min-w-0 rounded-md px-2 py-1 hover:bg-slate-50 cursor-pointer"
+          >
+            <span aria-hidden className="w-1.5 h-6 rounded-full bg-[#CC0000] shrink-0" />
+            <span className="text-base font-semibold text-slate-900 truncate">{slide.title}</span>
+            <span className="text-sm text-slate-500 truncate hidden sm:inline">· {subtitle}</span>
+          </button>
+          {showMenu && (
+            <div role="menu" className="absolute left-0 top-full mt-1 w-64 bg-white border border-slate-200 rounded-lg shadow-lg py-1 z-10">
+              {menu.map(({ s, i }) => {
+                const active = s.kind === 'case' ? slide.kind === 'case' : i === index;
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => { go(i); setShowMenu(false); }}
+                    className={`w-full text-left px-3 py-2 text-sm cursor-pointer ${active ? 'bg-slate-100 font-semibold text-slate-900' : 'text-slate-700 hover:bg-slate-50'}`}
+                  >
+                    {s.title}
+                    {s.kind === 'case' && s.caseCount > 0 && <span className="text-slate-500 font-normal"> · {s.caseCount} cases</span>}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="ml-auto flex items-center gap-1.5">
+          <span className="text-sm text-slate-500 tabular-nums mr-2" aria-live="polite">
+            {index + 1} / {slides.length}
+          </span>
+          <button type="button" onClick={() => go(index - 1)} disabled={index === 0} aria-label="Previous slide"
+            className="p-2 rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer">
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <button type="button" onClick={() => go(index + 1)} disabled={index === last} aria-label="Next slide"
+            className="p-2 rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer">
+            <ChevronRight className="w-4 h-4" />
+          </button>
+          <button type="button" onClick={toggleFull} aria-label={isFull ? 'Leave full screen' : 'Full screen'}
+            className="p-2 rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer hidden sm:inline-flex">
+            {isFull ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+          </button>
+          <button type="button" onClick={onClose}
+            className="ml-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 cursor-pointer">
+            <X className="w-4 h-4" aria-hidden />
+            Exit
+          </button>
+        </div>
+      </header>
+
+      {/* Slide */}
+      <div ref={bodyRef} className="flex-1 overflow-y-auto">
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 py-6">
+          {slide.kind === 'summary' && (
+            <ExecutiveOverview records={records} allRecords={allRecords} currentUser={currentUser} section="trends" presenting />
+          )}
+          {slide.kind === 'transactions' && <NpsByTransaction records={records} />}
+          {slide.kind === 'drivers' && <DriverScores records={records} />}
+          {slide.kind === 'facility' && (
+            <div className="border border-slate-200 rounded-xl bg-white">
+              <PowerBiMirror records={records} onSelectRecord={() => {}} chartsOnly />
+            </div>
+          )}
+          {slide.kind === 'topics' && <TextAnalyticsDashboard userId={userId} vocRecords={records} slideOnly />}
+          {slide.kind === 'case' && (
+            slide.caseCount > 0 ? (
+              <ActionMatrixCard key={slide.record.id} record={slide.record} caseNumber={slide.caseNumber} />
+            ) : (
+              <p className="bg-white border border-slate-200 rounded-xl p-10 text-center text-slate-600">
+                No closed cases in this period yet. Cases show here once their status is Completed or Closed.
+              </p>
+            )
+          )}
+        </div>
+      </div>
+
+      {/* Progress dots for the overview slides + case progress */}
+      <footer className="h-10 shrink-0 bg-white border-t border-slate-200 flex items-center justify-center gap-2 px-4">
+        {menu.map(({ s, i }) => {
+          const active = s.kind === 'case' ? slide.kind === 'case' : i === index;
+          return (
+            <button key={i} type="button" onClick={() => go(i)} aria-label={`Go to ${s.title}`} aria-current={active ? 'step' : undefined}
+              className={`h-2 rounded-full transition-all cursor-pointer ${active ? 'w-6 bg-[#CC0000]' : 'w-2 bg-slate-300 hover:bg-slate-400'}`} />
+          );
+        })}
+        <span className="ml-3 text-xs text-slate-500 hidden sm:inline">← → to move · Esc to exit</span>
+      </footer>
+    </div>
+  );
+}
