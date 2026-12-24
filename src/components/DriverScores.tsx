@@ -9,7 +9,8 @@ import { VoCRecord } from '../types';
 import { driverGroupStats, driverResponses, type DriverRow } from '../data/drivers';
 import { dataPeriod, formatPeriod, LOW_SAMPLE } from '../data/metrics';
 import { ChartCard, DataTable, Legend, LowSample, PALETTE } from './charts/ChartKit';
-import { getCleanSurveyId, getSurveyUrl } from '../utils/parser';
+import { getCleanSurveyId } from '../utils/parser';
+import { routePath } from '../utils/routes';
 
 type Band = 'low' | 'mid' | 'high';
 
@@ -177,14 +178,15 @@ function ResponsesDialog({ records, pick, onClose }: { records: VoCRecord[]; pic
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
                     <a
-                      href={getSurveyUrl(sid)}
+                      href={routePath({ page: 'survey', surveyId: sid, row: r.id })}
                       target="_blank"
                       rel="noopener noreferrer"
+                      title="Open the VOC detail page in a new tab"
                       className="inline-flex items-center gap-1 font-medium text-blue-700 hover:underline"
                     >
                       #{sid}
                       <ExternalLink className="h-3 w-3" aria-hidden />
-                      <span className="sr-only">(opens Medallia)</span>
+                      <span className="sr-only">(opens the VOC detail page in a new tab)</span>
                     </a>
                     {r.customerName && <span className="text-slate-700">{r.customerName}</span>}
                     {r.transactionName && <span>· {r.transactionName}</span>}
