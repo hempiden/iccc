@@ -1,3 +1,4 @@
+import { keyActions } from './keyActions';
 import type pptxgen from 'pptxgenjs';
 
 import { newPresentation, savePresentation } from './pptxFile';
@@ -439,11 +440,7 @@ export function addActionMatrixSlide(
   const cell2X = tblX + col1W + 0.2;
   const cell2W = col2W - 0.4;
 
-  const timelineItems = record.timeline && record.timeline.length > 0
-    ? record.timeline
-    : (record.actionSummary || record.followUpComments 
-        ? [{ timestamp: record.responseDate || 'Recent', action: record.actionSummary || record.followUpComments || '', pic: record.owner || 'CCO Specialist' }]
-        : []);
+  const timelineItems = keyActions(record);
 
   if (timelineItems.length > 0) {
     const actionTexts = timelineItems.slice(0, 6).map((item, idx) => {
