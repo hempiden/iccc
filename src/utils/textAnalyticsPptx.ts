@@ -1,10 +1,6 @@
 import type pptxgen from 'pptxgenjs';
 
-/** pptxgenjs is large, so it is downloaded only when someone exports a deck. */
-async function newPresentation(): Promise<pptxgen> {
-  const { default: PptxGenJS } = await import('pptxgenjs');
-  return new PptxGenJS();
-}
+import { newPresentation, savePresentation } from './pptxFile';
 import { TopicAnalyticsItem, TopicHighlightSummary } from '../types';
 
 // DHL Colors & Executive Palette
@@ -78,7 +74,7 @@ export async function exportTextAnalyticsToPowerPoint(
   }
 
   const dateStr = new Date().toISOString().split('T')[0];
-  await pres.writeFile({ fileName: `DHL_VoC_Text_Analytics_Report_${dateStr}.pptx` });
+  await savePresentation(pres, `DHL_VoC_Text_Analytics_Report_${dateStr}.pptx`);
 }
 
 // =========================================================================
@@ -780,7 +776,7 @@ function addICCCExecutiveSlide(
       const impact = typeof h.impactScore === 'number' ? `${h.impactScore > 0 ? '+' : ''}${h.impactScore.toFixed(1)}` : '';
       notes.push(`${i + 1}. ${h.topic} ${impact ? `(impact ${impact}` : '('}${h.responses ? `, ${h.responses} responses` : ''})`);
       if (h.themes?.length) notes.push(`   Repeated words: ${h.themes.map(t => `${t.phrase} (${t.count})`).join(', ')}`);
-      const phrases = h.subTopicHighlights.flatMap(sh => sh.contributingPhrases || []).slice(0, 3);
+      const phrases = (h.subTopicHighlights || []).flatMap(sh => sh.contributingPhrases || []).slice(0, 3);
       phrases.forEach(cp => notes.push(`   - Survey ${cp.surveyId} (${cp.score}/10): "${cp.fullComment || cp.selectedPhrase}"`));
     });
   };

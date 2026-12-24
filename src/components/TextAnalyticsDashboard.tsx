@@ -358,6 +358,8 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
   const [pasteCSVText, setPasteCSVText] = useState('');
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
 
   // Case Detail Hint & Modal State
   const [selectedHighlightDetail, setSelectedHighlightDetail] = useState<{
@@ -948,6 +950,8 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
 
   // PowerPoint Export Handlers
   const handleExportPPTX = async (option: 'all' | 'top_bottom' | 'summary' | 'iccc') => {
+    setExportMenuOpen(false);
+    setExportError(null);
     try {
       setIsExporting(true);
       await exportTextAnalyticsToPowerPoint(
@@ -988,6 +992,12 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
       );
     } catch (err) {
       console.error('Failed to export PPTX:', err);
+      const message = err instanceof Error ? err.message : String(err);
+      // An open tab can outlive a new release; its old download code is then gone.
+      const stale = /dynamically imported module|Importing a module script failed|Failed to fetch|error loading/i.test(message);
+      setExportError(stale
+        ? 'The app was updated while this page was open. Reload the page, then download again.'
+        : `The slide couldn't be made: ${message}`);
     } finally {
       setIsExporting(false);
     }
@@ -1156,17 +1166,26 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
 
           <div className="flex items-center gap-2 shrink-0">
             {/* PowerPoint Export Dropdown */}
-            <div className="relative group">
+            <div
+              className="relative"
+              onMouseEnter={() => setExportMenuOpen(true)}
+              onMouseLeave={() => setExportMenuOpen(false)}
+            >
               <button
                 type="button"
                 disabled={isExporting}
+                aria-haspopup="menu"
+                aria-expanded={exportMenuOpen}
+                onClick={() => setExportMenuOpen(o => !o)}
                 className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-950 bg-[#FFCC00] hover:bg-amber-300 rounded-xl transition-all cursor-pointer shadow-2xs disabled:opacity-50"
               >
                 <Presentation className="w-3.5 h-3.5 text-[#CC0000]" aria-hidden />
                 <span className="hidden sm:inline">{isExporting ? 'Generating PPTX...' : 'Download PPTX'}</span>
                 <ChevronDown className="w-3.5 h-3.5 opacity-70" aria-hidden />
               </button>
-              <div className="absolute right-0 mt-1 w-64 bg-white text-slate-800 rounded-xl shadow-2xl border border-slate-200 py-1.5 hidden group-hover:block z-50 animate-fadeIn">
+              {exportMenuOpen && (
+              <div className="absolute right-0 top-full pt-1 z-50">
+              <div role="menu" className="w-64 bg-white text-slate-800 rounded-xl shadow-2xl border border-slate-200 py-1.5 animate-fadeIn">
                 <button
                   onClick={() => handleExportPPTX('all')}
                   className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-amber-50 hover:text-amber-900 flex items-center gap-2"
@@ -1196,6 +1215,8 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
                   Slide 4: ICCC+ Top/Bottom Slide (Screenshot 3)
                 </button>
               </div>
+              </div>
+            )}
             </div>
 
             {/* Excel Download */}
@@ -1259,6 +1280,17 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
+        {exportError && (
+          <div role="alert" className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+            <span className="flex-1">{exportError}</span>
+            {exportError.startsWith('The app was updated') && (
+              <button type="button" onClick={() => window.location.reload()} className="font-bold underline underline-offset-2">
+                Reload page
+              </button>
+            )}
+            <button type="button" onClick={() => setExportError(null)} className="font-bold" aria-label="Dismiss">×</button>
+          </div>
+        )}
         {!loadingUserBucket && records.length === 0 && activeTab !== 'upload' && (
           <div className="bg-white rounded-2xl border-2 border-dashed border-amber-300 p-8 text-center shadow-xs space-y-4">
             <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center mx-auto text-amber-600">
