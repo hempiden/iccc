@@ -46,3 +46,20 @@ describe('impactScale', () => {
     expect(s.zeroY).toBeCloseTo(21.2 * s.perPoint);
   });
 });
+
+describe('high price and examples', () => {
+  const neg = (id: string, comment: string): ThemeSource => ({ surveyId: id, comment, phrase: comment, sentiment: 'NEGATIVE' });
+
+  it('counts "price is high", "high price" and "expensive" as one theme', () => {
+    const themes = keyThemes([neg('1', 'The price is high'), neg('2', 'High price for small box'), neg('3', 'Too expensive')], 'negative');
+    expect(themes[0]).toMatchObject({ phrase: 'high price', count: 3 });
+    expect(themes.find(t => t.phrase === 'high' || t.phrase === 'price')).toBeUndefined();
+  });
+
+  it('keeps every response behind a theme with its full comment', () => {
+    const themes = keyThemes([neg('11', 'Delivery was not on time again'), neg('12', 'Pickup not on time')], 'negative');
+    const onTime = themes.find(t => t.phrase === 'on time');
+    expect(onTime?.examples.map(e => e.surveyId).sort()).toEqual(['11', '12']);
+    expect(onTime?.examples.find(e => e.surveyId === '11')?.text).toBe('Delivery was not on time again');
+  });
+});

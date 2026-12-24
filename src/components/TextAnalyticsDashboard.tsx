@@ -61,6 +61,8 @@ import {
 import { exportTextAnalyticsToPowerPoint } from '../utils/textAnalyticsPptx';
 import { ImpactDivergingChart, toImpactBars } from './charts/ImpactDivergingChart';
 import { keyThemes } from '../utils/keyThemes';
+import ThemeChip from './ThemeChip';
+import { getCleanSurveyId } from '../utils/parser';
 import { fetchTopicRecords, replaceTopicRecords, fetchTopicHighlights, saveTopicHighlights } from '../data/surveyStore';
 import { getUserTopicStorageKey, getUserHighlightsStorageKey, getUserDateFilterKey } from '../data/storageKeys';
 import * as XLSX from 'xlsx';
@@ -259,6 +261,18 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
     };
     return `${fmt(start)} to ${fmt(end)}`;
   };
+
+  // Survey ID → transaction name from the uploaded survey file (shown in the repeated-words hover)
+  const transactionBySurvey = useMemo(() => {
+    const m = new Map<string, string>();
+    (vocRecords || []).forEach(r => {
+      const tx = (r.transactionName || r.transaction || '').trim();
+      const id = getCleanSurveyId(r.surveyId || r.id);
+      if (tx && id && !m.has(id)) m.set(id, tx);
+    });
+    return m;
+  }, [vocRecords]);
+  const transactionOf = (id: string) => transactionBySurvey.get(id);
 
   // Filter records by date range
   const filteredRecords = useMemo(() => {
@@ -2123,10 +2137,15 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
                             {item.themes.length > 0 ? (
                               <div className="flex flex-wrap gap-1.5">
                                 {item.themes.map(th => (
-                                  <span key={th.phrase} className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold ${section.chip}`}>
-                                    {th.phrase}
-                                    <span className={`tabular-nums font-bold ${section.count}`}>{th.count}</span>
-                                  </span>
+                                  <ThemeChip
+                                    key={th.phrase}
+                                    phrase={th.phrase}
+                                    count={th.count}
+                                    examples={th.examples}
+                                    transactionOf={transactionOf}
+                                    chipClass={section.chip}
+                                    countClass={section.count}
+                                  />
                                 ))}
                               </div>
                             ) : (
@@ -2453,7 +2472,7 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
 
         return (
           <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-            <div className="bg-white rounded-2xl max-w-4xl w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95 duration-200">
+            <div className="bg-white rounded-2xl max-w-4xl w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col h-[92vh] animate-in fade-in zoom-in-95 duration-200">
               
               {/* Modal Header */}
               <div className={`px-6 py-4 border-b flex items-center justify-between ${
@@ -2495,7 +2514,7 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
               </div>
 
               {/* Summary Banner & Stats */}
-              <div className="p-4 sm:p-6 bg-slate-50 border-b border-slate-200 space-y-4">
+              <div className="shrink-0 px-4 sm:px-6 py-3 bg-slate-50 border-b border-slate-200 space-y-3">
                 <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
                   <div className="flex items-center justify-between mb-1">
                     <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -2597,7 +2616,7 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
               </div>
 
               {/* Case Cards Verbatim List */}
-              <div className="p-4 sm:p-6 overflow-y-auto space-y-3 max-h-[50vh] bg-slate-100/60">
+              <div className="flex-1 min-h-0 p-4 sm:p-6 overflow-y-auto space-y-3 bg-slate-100/60">
                 <div className="flex items-center justify-between text-xs font-semibold text-slate-500 pb-1">
                   <span>
                     Showing {filteredModalCases.length} {filteredModalCases.length === 1 ? 'phrase' : 'phrases'}
@@ -2670,8 +2689,17 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
                         </div>
 
                         {/* Customer Full Comment */}
-                        <div className="text-xs text-slate-900 bg-slate-50/80 p-3 rounded-lg border border-slate-200/70 leading-relaxed font-medium">
-                          "{c.comment || c.phrase}"
+                        <div className="text-sm text-slate-900 bg-slate-50/80 p-3 rounded-lg border border-slate-200/70 leading-relaxed whitespace-pre-wrap break-words">
+                          {(() => {
+                            const full = c.comment || c.phrase || '';
+                            const at = c.phrase ? full.toLowerCase().indexOf(c.phrase.toLowerCase()) : -1;
+                            if (at < 0) return full;
+                            return (<>
+                              {full.slice(0, at)}
+                              <mark className="bg-amber-100 text-slate-900 font-semibold rounded px-0.5">{full.slice(at, at + c.phrase.length)}</mark>
+                              {full.slice(at + c.phrase.length)}
+                            </>);
+                          })()}
                         </div>
 
                         {/* AI Phrase & Topic Meta */}

@@ -16,6 +16,13 @@ export interface KeyTheme {
   phrase: string;
   /** How many different survey responses say it. */
   count: number;
+  /** Every response that says it: its Survey ID and the customer's full comment. */
+  examples: ThemeExample[];
+}
+
+export interface ThemeExample {
+  surveyId: string;
+  text: string;
 }
 
 export interface ThemeSource {
@@ -47,7 +54,7 @@ const NOT_ALONE = new Set(
   (
     'service good great nice best excellent shipment package parcel item delivered delivery deliver pickup ' +
     'satisfied happy process experience staff people support thing way like use used using provide provided ' +
-    'handled handle ensuring'
+    'handled handle ensuring high low'
   ).split(/\s+/),
 );
 
@@ -62,6 +69,10 @@ const KEEP_SHORT = new Set(['fast', 'slow', 'late', 'kind', 'easy', 'help', 'fee
 
 /** Spelling the surveys often use, folded so the same idea is counted together. */
 const FOLD: [RegExp, string][] = [
+  // "price is high", "cost too high", "expensive" → one idea: "high price"
+  [/\b(?:prices?|costs?|rates?|charges?|fees?|tariffs?)\s+(?:(?:is|are|was|were|seems?|a|bit|little|too|very|so|quite|really|rather|kind|of)\s+)*(?:high|expensive|costly)\b/g, ' high price '],
+  [/\b(?:high|expensive|costly)\s+(?:prices?|costs?|rates?|charges?|fees?|tariffs?)\b/g, ' high price '],
+  [/\b(?:expensive|costly|pricey|overpriced)\b/g, ' high price '],
   [/\bpu\s*\/\s*del\b/g, ' pickup delivery '],
   [/\bon[\s-]+timed?\b/g, ' on-time '],
   [/\bin[\s-]+time\b/g, ' on-time '],
@@ -127,12 +138,16 @@ export function keyThemes(
 ): KeyTheme[] {
   // gram -> set of response keys
   const seen = new Map<string, Set<string>>();
+  // response key -> the fullest text we have for it (the whole comment, else the phrase)
+  const texts = new Map<string, string>();
 
   for (const r of records) {
     if (!matchesPolarity(r.sentiment, polarity)) continue;
     const text = (r.phrase && r.phrase !== 'Invitation survey comment' ? r.phrase : r.comment) || '';
     if (!text.trim()) continue;
     const key = r.surveyId || r.id || text;
+    const full = (r.comment || '').trim() || text.trim();
+    if (full.length > (texts.get(key)?.length ?? 0)) texts.set(key, full);
     const words = tokenize(text);
 
     for (let n = 1; n <= 3; n++) {
@@ -151,7 +166,7 @@ export function keyThemes(
   }
 
   const candidates = [...seen.entries()]
-    .map(([gram, set]) => ({ gram, count: set.size, words: gram.split(' ') }))
+    .map(([gram, set]) => ({ gram, count: set.size, words: gram.split(' '), keys: [...set] }))
     .filter(c => c.count > 0);
   if (candidates.length === 0) return [];
 
@@ -184,6 +199,7 @@ export function keyThemes(
     .map(c => ({
       phrase: c.words.map(w => DISPLAY[w] || w).join(' '),
       count: c.count,
+      examples: c.keys.map(k => ({ surveyId: k, text: texts.get(k) || '' })),
     }));
 }
 

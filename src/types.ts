@@ -152,7 +152,7 @@ export interface TopicHighlightSummary {
   impactScore?: number;
   subTopicHighlights: TopicAspectHighlight[];
   /** Words many responses repeat for this topic, with how many responses say each. */
-  themes?: { phrase: string; count: number }[];
+  themes?: { phrase: string; count: number; examples?: { surveyId: string; text: string }[] }[];
   /** Responses that mention this topic. */
   responses?: number;
 }
