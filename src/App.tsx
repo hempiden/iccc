@@ -30,7 +30,7 @@ import { ensureUserProfile, findColleagueByPhoneNumber } from './services/accoun
 import { fetchVoCRecords, saveVoCRecord, batchSaveVoCRecords, appendVoCRecords, seedUserSampleData, deleteVoCRecords } from './data/surveyStore';
 import { clearLegacySharedStorage, getUserNotificationsStorageKey, getUserDashboardDatesKey } from './data/storageKeys';
 import { DateWindow, readDateWindow, resolveDateWindow } from './data/caseWork';
-import { healRecordTimeline, facilityOf, FACILITY_OTHER } from './utils/parser';
+import { healRecordTimeline, facilityOf, FACILITY_CHIPS } from './utils/parser';
 import { exportMasterExcelWorkbook } from './utils/excelDatabase';
 
 // Helper to sanitize database loaded date fields that might contain Excel serial formats (e.g. "45980")
@@ -375,9 +375,10 @@ export default function App() {
 
   // Interaction Facilities in the data (PNHSVC, PNHASC, PNHGTW…), for the facility slicer
   const uniqueFacilities = React.useMemo(() => {
+    // Only the four Phnom Penh facilities get a chip; everything else is only under "All".
     const set = new Set<string>();
     records.forEach(r => set.add(facilityOf(r)));
-    return Array.from(set).sort((a, b) => (a === FACILITY_OTHER ? 1 : b === FACILITY_OTHER ? -1 : a.localeCompare(b)));
+    return FACILITY_CHIPS.filter(f => set.has(f));
   }, [records]);
 
   // Extract unique Transaction Names dynamically
