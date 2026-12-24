@@ -380,6 +380,9 @@ export default function ExcelUploader({ onRecordsLoaded, onAppendRecords, curren
           const ownerVal = findValueByHeader(row, ['Follow-up Owner', 'Follow up Owner', 'Current Follow-up Owner', 'owner', 'staff', 'Current Alert Owner', 'PIC']);
           const interactionVal = findValueByHeader(row, ['Interaction Facility', 'Assigned Facility / Interaction', 'Interaction', 'Interaction ID', 'InteractionID', 'Code', 'Facility']);
           const followUpCommentsVal = findValueByHeader(row, ['Follow-up Comments Column', 'Follow-up: Customer Comments', 'Followup Comments', 'Customer Comments']);
+          const closingNotesVal = findValueByHeader(row, ['Notes', 'Note', 'Closing Notes', 'Case Notes']);
+          const followUpSystemVal = findValueByHeader(row, ['Choose the system where the case will be followed up', 'Follow-up System']);
+          const systemCaseIdVal = findValueByHeader(row, ['Case ID in the system', 'System Case ID']);
 
           // Management & BA Fields Smart Extraction
           const journeyNameVal = findValueByHeader(row, ['Journey Name', 'Journey']);
@@ -436,6 +439,10 @@ export default function ExcelUploader({ onRecordsLoaded, onAppendRecords, curren
           const owner = ownerVal ? String(ownerVal).trim() : '';
           const interaction = interactionVal ? String(interactionVal).trim() : undefined;
           const followUpComments = followUpCommentsVal ? String(followUpCommentsVal).trim() : undefined;
+          const textOf = (v: unknown) => (v === undefined || v === null || String(v).trim() === '' ? undefined : String(v).trim());
+          const closingNotes = textOf(closingNotesVal);
+          const followUpSystem = textOf(followUpSystemVal);
+          const systemCaseId = textOf(systemCaseIdVal);
 
           // Process Ease Of Use score
           let easeOfUse: number | undefined = undefined;
@@ -521,6 +528,9 @@ export default function ExcelUploader({ onRecordsLoaded, onAppendRecords, curren
             ...(CASE_STAGES.some(st => st.id === stageVal) ? { stage: stageVal as CaseStage } : {}),
             interaction,
             followUpComments,
+            closingNotes,
+            followUpSystem,
+            systemCaseId,
             deadline: deadlineVal
               ? String(deadlineVal).trim()
               : (() => {

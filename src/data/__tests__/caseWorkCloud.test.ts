@@ -73,3 +73,16 @@ describe('workspace backup detection', () => {
     expect(isWorkspaceBackupRows([{ 'Survey ID': 1, 'Case Status': 'Completed', 'Primary Customer Comment (Combined)': 'x' }])).toBe(true);
   });
 });
+
+describe('Medallia closing note', () => {
+  it('keeps the note and case ID when a later export has no Notes column', async () => {
+    const { mergeUploadedRecord } = await import('../caseWork');
+    const base = { id: '1', surveyId: '1', comment: 'x', owner: '', status: 'Completed' } as any;
+    const existing = { ...base, closingNotes: 'Registered in SPARK', followUpSystem: 'SPARK', systemCaseId: 'CS1' };
+    const merged = mergeUploadedRecord(existing, { ...base }, false);
+    expect(merged.closingNotes).toBe('Registered in SPARK');
+    expect(merged.systemCaseId).toBe('CS1');
+    const updated = mergeUploadedRecord(existing, { ...base, closingNotes: 'New note' }, false);
+    expect(updated.closingNotes).toBe('New note');
+  });
+});
