@@ -30,6 +30,7 @@ import { ensureUserProfile } from './services/accounts';
 import { fetchVoCRecords, saveVoCRecord, batchSaveVoCRecords, appendVoCRecords, seedUserSampleData, deleteVoCRecords } from './data/surveyStore';
 import { clearLegacySharedStorage, getUserNotificationsStorageKey, getUserDashboardDatesKey } from './data/storageKeys';
 import { DateWindow, readDateWindow, resolveDateWindow } from './data/caseWork';
+import { CaseWork, applyCaseWork, caseWorkToSync, fetchCaseWork, saveCaseWorkMany } from './data/caseWorkCloud';
 import { healRecordTimeline, facilityOf, FACILITY_CHIPS, getCleanSurveyId } from './utils/parser';
 import { parseRoute, routePath, routeTitle, Route, OverviewSection, AnalyticsTab, CaseView } from './utils/routes';
 import { exportMasterExcelWorkbook } from './utils/excelDatabase';
@@ -130,6 +131,43 @@ export default function App() {
   const [loadingDb, setLoadingDb] = useState(true);
   const [authReady, setAuthReady] = useState(false);
   const [dbError, setDbError] = useState<string | null>(null);
+
+  // The team's case work (board stage, actions, status, deadline, PIC) is kept in
+  // Firestore by user + survey ID so a re-upload never loses it. Survey data stays local.
+  const caseWorkRef = useRef<{ uid: string | null; loaded: boolean; map: Map<string, CaseWork> }>({ uid: null, loaded: false, map: new Map() });
+  const CLOUD_WARNING = 'Could not reach the cloud to save your case work (board stage, actions, status, deadline, PIC). It is saved on this computer; it will be copied to the cloud next time you sign in.';
+
+  /** Loads this user's saved case work once. Returns false if the cloud can't be reached. */
+  const ensureCaseWork = async (uid: string): Promise<boolean> => {
+    const cw = caseWorkRef.current;
+    if (cw.uid !== uid) caseWorkRef.current = { uid, loaded: false, map: new Map() };
+    if (caseWorkRef.current.loaded) return true;
+    try {
+      const map = await fetchCaseWork(uid);
+      if (caseWorkRef.current.uid !== uid) return false;
+      caseWorkRef.current = { uid, loaded: true, map };
+      return true;
+    } catch (e) {
+      console.error('Could not load case work from the cloud:', e);
+      return false;
+    }
+  };
+
+  /** Puts the saved case work back on surveys (unless the file is our own backup). */
+  const withCaseWork = (recs: VoCRecord[]): VoCRecord[] => {
+    const { map } = caseWorkRef.current;
+    if (map.size === 0) return recs;
+    return recs.map(r => applyCaseWork(r, map.get(String(r.id))));
+  };
+
+  /** Saves to the cloud any case work that isn't there yet or changed. */
+  const syncCaseWork = async (uid: string, recs: VoCRecord[]): Promise<void> => {
+    if (!(await ensureCaseWork(uid))) throw new Error('cloud unavailable');
+    const todo = caseWorkToSync(recs, caseWorkRef.current.map);
+    if (todo.length === 0) return;
+    await saveCaseWorkMany(uid, todo);
+    todo.forEach(w => caseWorkRef.current.map.set(w.surveyId, w));
+  };
   const [currentUser, setCurrentUser] = useState<ActionOwner | null>(null);
 
   // The page address decides what opens first, so a copied link lands on the same page.
@@ -304,10 +342,11 @@ export default function App() {
       setReadNotifications([]);
     }
 
-    fetchVoCRecords(currentUser.id)
-      .then((data) => {
+    const uid = currentUser.id;
+    Promise.all([fetchVoCRecords(uid), ensureCaseWork(uid)])
+      .then(async ([data, cloudOk]) => {
         if (cancelled) return;
-        const sanitized = data.map(r => {
+        const local = data.map(r => {
           const healed = healRecordTimeline(r);
           return {
             ...healed,
@@ -316,8 +355,20 @@ export default function App() {
             creationDate: sanitizeExcelDateString(healed.creationDate)
           };
         });
+        const sanitized = withCaseWork(local);
         setRecords(sanitized);
         setLoadingDb(false);
+        if (!cloudOk) {
+          setDbError(CLOUD_WARNING);
+          return;
+        }
+        // First time: copy the case work already done on this computer to the cloud
+        try {
+          await syncCaseWork(uid, sanitized);
+        } catch (e) {
+          console.error('Could not copy case work to the cloud:', e);
+          if (!cancelled) setDbError(CLOUD_WARNING);
+        }
       })
       .catch((err) => {
         if (cancelled) return;
@@ -469,6 +520,10 @@ export default function App() {
     try {
       const saved = await saveVoCRecord(currentUser.id, ownedRecord);
       setRecords(prev => prev.map(r => r.id === ownedRecord.id ? saved : r));
+      syncCaseWork(currentUser.id, [saved]).catch((e) => {
+        console.error('Could not save case work to the cloud:', e);
+        setDbError(CLOUD_WARNING);
+      });
       // Automatically trigger Power Automate webhook if configured
     } catch (e) {
       console.error('Failed to sync updated record to private bucket:', e);
@@ -499,17 +554,32 @@ export default function App() {
     return records.find(r => r.id === selectedRecordId) || null;
   }, [records, selectedRecordId]);
 
+  /** After an upload: save new or restored case work (e.g. from a backup file) to the cloud. */
+  const afterUploadSync = (uid: string, recs: VoCRecord[], cloudOk: boolean) => {
+    if (!cloudOk) {
+      setDbError(CLOUD_WARNING);
+      return;
+    }
+    syncCaseWork(uid, recs).catch((e) => {
+      console.error('Could not save case work to the cloud:', e);
+      setDbError(CLOUD_WARNING);
+    });
+  };
+
   // Handler for uploading new files (replaces ONLY this user's private bucket)
-  const handleRecordsLoaded = async (newRecords: VoCRecord[]) => {
+  const handleRecordsLoaded = async (newRecords: VoCRecord[], isBackup = false) => {
     if (!currentUser?.id) return;
+    const uid = currentUser.id;
     setSelectedRecordId(null);
     
     try {
       setLoadingDb(true);
       setDbError(null);
+      const cloudOk = await ensureCaseWork(uid);
       // One local transaction: all new records saved, or the old data stays.
-      const saved = await batchSaveVoCRecords(currentUser.id, newRecords);
+      const saved = await batchSaveVoCRecords(uid, isBackup ? newRecords : withCaseWork(newRecords));
       setRecords(saved);
+      afterUploadSync(uid, saved, cloudOk);
     } catch (e) {
       console.error('Failed to batch save loaded records to user bucket:', e);
       setDbError('Failed to save uploaded records on this computer.');
@@ -520,13 +590,16 @@ export default function App() {
   };
 
   // Handler for appending files into ONLY this user's private bucket
-  const handleAppendRecords = async (newRecords: VoCRecord[]) => {
+  const handleAppendRecords = async (newRecords: VoCRecord[], isBackup = false) => {
     if (!currentUser?.id) return;
+    const uid = currentUser.id;
     try {
       setLoadingDb(true);
       setDbError(null);
-      const combined = await appendVoCRecords(currentUser.id, newRecords);
+      const cloudOk = await ensureCaseWork(uid);
+      const combined = await appendVoCRecords(uid, isBackup ? newRecords : withCaseWork(newRecords));
       setRecords(combined);
+      afterUploadSync(uid, combined, cloudOk);
     } catch (e) {
       console.error('Failed to batch save appended records to user bucket:', e);
       setDbError('Failed to append uploaded records on this computer.');

@@ -3,7 +3,7 @@ import type { WorkBook } from 'xlsx';
 import { Upload, FileSpreadsheet, AlertCircle, CheckCircle, HelpCircle, Download, Database, MessageSquare } from 'lucide-react';
 import { VoCRecord, ActionOwner, VoCComment, TimelineEvent, CaseStage } from '../types';
 import { parseActionDetails, inferStatus, statusFromLog, getNPSCategory, classifyTopic, analyzeSentiment, formatTargetDeadline } from '../utils/parser';
-import { mergeUploadedRecord, normaliseStatus, CASE_STAGES } from '../data/caseWork';
+import { mergeUploadedRecord, normaliseStatus, CASE_STAGES, isWorkspaceBackupRows } from '../data/caseWork';
 import { exportMasterExcelWorkbook } from '../utils/excelDatabase';
 import { readDriverScores } from '../data/drivers';
 import { fetchVoCRecords, fetchTopicRecords, replaceTopicRecords } from '../data/surveyStore';
@@ -32,8 +32,9 @@ const listRows = (rows: number[], max = 12): string =>
   (rows.length === 1 ? 'row ' : 'rows ') + (rows.length <= max ? rows.join(', ') : `${rows.slice(0, max).join(', ')} and ${rows.length - max} more`);
 
 interface ExcelUploaderProps {
-  onRecordsLoaded: (records: VoCRecord[]) => Promise<void>;
-  onAppendRecords: (records: VoCRecord[]) => Promise<void>;
+  /** isBackup = the file is our own workspace backup (its case work wins). */
+  onRecordsLoaded: (records: VoCRecord[], isBackup: boolean) => Promise<void>;
+  onAppendRecords: (records: VoCRecord[], isBackup: boolean) => Promise<void>;
   currentCount: number;
   allRecords?: VoCRecord[];
   currentUser?: ActionOwner | null;
@@ -299,6 +300,8 @@ export default function ExcelUploader({ onRecordsLoaded, onAppendRecords, curren
 
         // Parse starting from the detected header row index
         const rawJson = XLSX.utils.sheet_to_json(worksheet, { range: headerRowIdx });
+        // Our own workspace backup restores the team's case work; any other file never overwrites it
+        const isBackupFile = isWorkspaceBackupRows(rawJson as Record<string, unknown>[]);
 
         // Completeness bookkeeping: how many data rows the sheet really has
         const sheetRange = worksheet['!ref'] ? XLSX.utils.decode_range(worksheet['!ref']) : null;
@@ -485,7 +488,7 @@ export default function ExcelUploader({ onRecordsLoaded, onAppendRecords, curren
 
           // Status normalization
           const statusVal: 'New' | 'In Progress' | 'Completed' =
-            findValueByHeader(row, ['Case Status']) !== undefined
+            isBackupFile
               // Our own workspace backup: the team's saved status wins.
               ? normaliseStatus(caseStatusVal) ?? inferStatus(timeline, actionDetailsRaw)
               // Survey export: the latest status entry in the case log wins,
@@ -576,11 +579,13 @@ export default function ExcelUploader({ onRecordsLoaded, onAppendRecords, curren
         });
         if (uploadMode === 'append') {
           // Re-uploading the survey export must never undo the team's case work
-          const isWorkspaceBackup = rawJson.some((row: any) => findValueByHeader(row, ['Case Status']) !== undefined);
           const existingById = new Map(allRecords.map(r => [r.id, r]));
-          await onAppendRecords(parsedRecords.map(r => mergeUploadedRecord(existingById.get(r.id), r, isWorkspaceBackup)));
+          await onAppendRecords(parsedRecords.map(r => mergeUploadedRecord(existingById.get(r.id), r, isBackupFile)), isBackupFile);
         } else {
-          await onRecordsLoaded(parsedRecords);
+          // Replace swaps the survey list, but the team's case work on surveys that are
+          // still in the file is kept (here from this computer, and from the cloud by the app)
+          const existingById = new Map(allRecords.map(r => [r.id, r]));
+          await onRecordsLoaded(parsedRecords.map(r => mergeUploadedRecord(existingById.get(r.id), r, isBackupFile)), isBackupFile);
         }
 
         // Read the data back from disk and check every uploaded record is there
