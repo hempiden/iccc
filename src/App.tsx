@@ -437,6 +437,7 @@ export default function App() {
   const [presentationMode, setPresentationMode] = useState<boolean>(false);
   // Full-screen slide show of the dashboard (summary → facility → topics → each closed case).
   const [showSlideShow, setShowSlideShow] = useState(initialRoute.page === 'present');
+  const [slideShowDownload, setSlideShowDownload] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<'All' | 'Promoter' | 'Passive' | 'Detractor'>(initialFilters.nps ?? 'All');
 
 
@@ -1322,6 +1323,7 @@ export default function App() {
                       selectedTransactionFilter={transactionFilter !== 'All' ? transactionFilter : null}
                       onSelectTransactionFilter={(tx) => setTransactionFilter(tx || 'All')}
                       section={overviewSection}
+                      onDownloadPresentation={() => { setSlideShowDownload(true); setShowSlideShow(true); }}
                       onSectionChange={(s) => {
                         setOverviewSection(s);
                         setCasesView(null);
@@ -1358,7 +1360,8 @@ export default function App() {
             allRecords={records}
             userId={currentUser.id}
             currentUser={currentUser}
-            onClose={() => setShowSlideShow(false)}
+            autoDownload={slideShowDownload}
+            onClose={() => { setShowSlideShow(false); setSlideShowDownload(false); }}
           />
         </Suspense>
       )}

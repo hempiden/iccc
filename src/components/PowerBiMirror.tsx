@@ -10,6 +10,7 @@ import { getSurveyUrl, getCleanSurveyId, getSurveyIdSuffix, formatTargetDeadline
 import { exportFilteredExcelWorkbook, exportFilteredCSV } from '../utils/excelDatabase';
 import { exportVoCToPowerPoint, exportExecutiveSummarySlideToPowerPoint } from '../utils/pptxExport';
 import { exportFailedMessage } from '../utils/pptxFile';
+import { getYearAndWeekFromDate } from '../utils/weeks';
 import { motion, AnimatePresence } from 'motion/react';
 import CaseKanban from './CaseKanban';
 import ActionMatrixCard from './ActionMatrixCard';
@@ -52,90 +53,6 @@ interface WeeklyChartPoint {
   total: number;
 }
 
-// Helper to extract calendar week and year from a date string (returns null if missing/invalid)
-const getYearAndWeekFromDate = (dateStr?: string): { year: number; week: number; weekKey: string } | null => {
-  if (!dateStr || typeof dateStr !== 'string') return null;
-  const trimmed = dateStr.trim();
-  if (!trimmed || trimmed.toUpperCase() === 'N/A') return null;
-
-  try {
-    let parsedDate: Date | null = null;
-
-    // 1. Numeric Excel serial date (e.g. "46295")
-    if (/^\d+(\.\d+)?$/.test(trimmed)) {
-      const serial = Number(trimmed);
-      if (serial > 1000 && serial < 100000) {
-        const d = new Date((serial - 25569) * 86400 * 1000);
-        if (!isNaN(d.getTime())) {
-          parsedDate = new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
-        }
-      }
-    }
-
-    // 2. YYYY-MM-DD or YYYY/MM/DD (with optional T or space time)
-    if (!parsedDate) {
-      const ymd = trimmed.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T\s].*)?$/);
-      if (ymd) {
-        const y = parseInt(ymd[1], 10);
-        const m = parseInt(ymd[2], 10) - 1;
-        const d = parseInt(ymd[3], 10);
-        const candidate = new Date(y, m, d);
-        if (!isNaN(candidate.getTime()) && candidate.getFullYear() === y && candidate.getMonth() === m && candidate.getDate() === d) {
-          parsedDate = candidate;
-        }
-      }
-    }
-
-    // 3. DD/MM/YYYY or DD-MM-YYYY (with MM/DD/YYYY disambiguation)
-    if (!parsedDate) {
-      const dmy = trimmed.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})(?:[T\s].*)?$/);
-      if (dmy) {
-        const p1 = parseInt(dmy[1], 10);
-        const p2 = parseInt(dmy[2], 10);
-        let y = parseInt(dmy[3], 10);
-        if (y < 100) y += y < 50 ? 2000 : 1900;
-
-        let day = p1;
-        let month = p2;
-        if (p2 > 12) {
-          day = p2;
-          month = p1;
-        }
-
-        const candidate = new Date(y, month - 1, day);
-        if (!isNaN(candidate.getTime()) && candidate.getFullYear() === y && candidate.getMonth() === month - 1 && candidate.getDate() === day) {
-          parsedDate = candidate;
-        }
-      }
-    }
-
-    // 4. General Date fallback (handles ISO strings, "15 Jun 2026", etc.)
-    if (!parsedDate) {
-      const d = new Date(trimmed);
-      if (!isNaN(d.getTime())) {
-        parsedDate = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-      } else {
-        const dSlash = new Date(trimmed.replace(/-/g, '/'));
-        if (!isNaN(dSlash.getTime())) {
-          parsedDate = new Date(dSlash.getFullYear(), dSlash.getMonth(), dSlash.getDate());
-        }
-      }
-    }
-
-    if (!parsedDate || isNaN(parsedDate.getTime())) return null;
-
-    const year = parsedDate.getFullYear();
-    if (year < 1970 || year > 2100) return null;
-
-    const startOfYear = new Date(year, 0, 1);
-    const pastDaysOfYear = Math.round((parsedDate.getTime() - startOfYear.getTime()) / 86400000);
-    const week = Math.max(1, Math.min(53, Math.ceil((pastDaysOfYear + startOfYear.getDay() + 1) / 7)));
-    const weekKey = `${year}-W${String(week).padStart(2, '0')}`;
-    return { year, week, weekKey };
-  } catch {
-    return null;
-  }
-};
 
 export default function PowerBiMirror({ 
   records, 

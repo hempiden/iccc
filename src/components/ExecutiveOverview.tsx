@@ -33,6 +33,8 @@ interface ExecutiveOverviewProps {
   onSectionChange?: (section: Section) => void;
   /** Presentation mode: hide the heading row (title, download menu, section switcher). */
   presenting?: boolean;
+  /** Download the presentation-mode deck (same pages as presentation mode, ticked cases only). */
+  onDownloadPresentation?: () => void;
 }
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -48,6 +50,7 @@ export default function ExecutiveOverview({
   section: sectionProp,
   onSectionChange,
   presenting = false,
+  onDownloadPresentation,
 }: ExecutiveOverviewProps) {
   const [ownSection, setOwnSection] = useState<Section>(sectionProp ?? 'all');
   const section = sectionProp ?? ownSection;
@@ -90,6 +93,7 @@ export default function ExecutiveOverview({
       const opts = { trendInterval: interval, showLastYear: compareLastYear && Boolean(comparison?.hasLastYear) };
       if (mode === 'summary') await exportExecutiveSummarySlideToPowerPoint(records, undefined, currentUser, opts);
       else if (mode === 'transactions') await exportTransactionAnalyticsSlideToPowerPoint(records, undefined, currentUser);
+      else if (onDownloadPresentation) onDownloadPresentation();
       else await exportVoCToPowerPoint(records, undefined, currentUser, opts);
     } catch (err) {
       console.error('PPT export error:', err);
@@ -177,7 +181,9 @@ export default function ExecutiveOverview({
                 {[
                   { mode: 'summary' as const, title: 'Summary slide', note: 'Key figures and the NPS trend on one slide' },
                   { mode: 'transactions' as const, title: 'Transactions slide', note: 'NPS and responses by transaction' },
-                  { mode: 'full' as const, title: 'Full deck', note: `Both slides plus one slide per case (${total})` },
+                  onDownloadPresentation
+                    ? { mode: 'full' as const, title: 'Presentation deck', note: 'The presentation mode pages, with the cases you ticked' }
+                    : { mode: 'full' as const, title: 'Full deck', note: `Both slides plus one slide per case (${total})` },
                 ].map(o => (
                   <button
                     key={o.mode}
