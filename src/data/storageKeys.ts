@@ -61,3 +61,8 @@ export const vaultKeys = {
   highlights: (userId: string) => `highlights:${userId}`,
   cloudMoved: (userId: string) => `cloud-moved:${userId}`,
 };
+
+/** Presentation mode: which NPS groups and which cases the user chose to present. */
+export function getUserPresentationKey(userId: string): string {
+  return `dhl_voc_bucket_${sanitizeFirestoreId(userId, 'user')}_presentation`;
+}

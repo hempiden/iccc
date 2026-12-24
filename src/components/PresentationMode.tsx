@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, X, Maximize2, Minimize2, Link2, Check } from 'lucide-react';
+import { ChevronLeft, ChevronRight, X, Maximize2, Minimize2, Link2, Check, ListChecks } from 'lucide-react';
 import { VoCRecord, ActionOwner } from '../types';
 import ExecutiveOverview from './ExecutiveOverview';
 import NpsByTransaction from './NpsByTransaction';
@@ -8,6 +8,9 @@ import PowerBiMirror from './PowerBiMirror';
 import { TextAnalyticsDashboard } from './TextAnalyticsDashboard';
 import VocMatrixSlide from './VocMatrixSlide';
 import FitToScreen from './FitToScreen';
+import PresentCasePicker from './PresentCasePicker';
+import { getUserPresentationKey } from '../data/storageKeys';
+import { PresentChoice, presentedCases, readChoice } from '../utils/presentCases';
 
 interface PresentationModeProps {
   /** The responses the dashboard is showing (same period and channel filters). */
@@ -29,7 +32,16 @@ const isClosed = (r: VoCRecord) => r.status === 'Completed' || (r.status as stri
  * so pointing at a bar or a phrase still shows its numbers.
  */
 export default function PresentationMode({ records, allRecords, userId, currentUser, onClose }: PresentationModeProps) {
-  const cases = useMemo(() => records.filter(isClosed), [records]);
+  const closed = useMemo(() => records.filter(isClosed), [records]);
+  // Which NPS groups and cases to present, remembered on this computer for this user.
+  const choiceKey = getUserPresentationKey(userId);
+  const [choice, setChoice] = useState<PresentChoice>(() => readChoice(localStorage.getItem(choiceKey)));
+  const changeChoice = (next: PresentChoice) => {
+    setChoice(next);
+    try { localStorage.setItem(choiceKey, JSON.stringify(next)); } catch { /* storage full: keep for this visit */ }
+  };
+  const [showPicker, setShowPicker] = useState(false);
+  const cases = useMemo(() => presentedCases(closed, choice), [closed, choice]);
 
   const slides = useMemo<Slide[]>(() => {
     const list: Slide[] = [
@@ -49,6 +61,8 @@ export default function PresentationMode({ records, allRecords, userId, currentU
   const [index, setIndex] = useState(0);
   const last = slides.length - 1;
   const go = useCallback((i: number) => setIndex(Math.max(0, Math.min(last, i))), [last]);
+  // Fewer cases chosen: stay inside the shorter slide list.
+  useEffect(() => { setIndex(i => Math.min(i, last)); }, [last]);
   const slide = slides[Math.min(index, last)];
 
   // "View details" in the survey list opens that survey's case slide when it has one.
@@ -77,6 +91,7 @@ export default function PresentationMode({ records, allRecords, userId, currentU
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
+      if (e.key === 'Escape' && showPicker) { setShowPicker(false); rootRef.current?.focus(); return; }
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       // A comments box is open over the slide: leave its keys alone.
       if (document.querySelector('[data-voc-modal]')) return;
@@ -86,12 +101,13 @@ export default function PresentationMode({ records, allRecords, userId, currentU
       else if (e.key === 'End') { e.preventDefault(); go(last); }
       else if (e.key === 'Escape') {
         if (showMenu) setShowMenu(false);
+        else if (showPicker) setShowPicker(false);
         else if (!document.fullscreenElement) onClose();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [index, last, go, onClose, showMenu]);
+  }, [index, last, go, onClose, showMenu, showPicker]);
 
   // Keep the page behind still while presenting.
   useEffect(() => {
@@ -122,7 +138,7 @@ export default function PresentationMode({ records, allRecords, userId, currentU
 
   const subtitle =
     slide.kind === 'case'
-      ? slide.caseCount > 0 ? `Case ${slide.caseNumber} of ${slide.caseCount}` : 'No closed cases'
+      ? slide.caseCount > 0 ? `Case ${slide.caseNumber} of ${slide.caseCount}` : 'No cases chosen'
       : `${records.length} response${records.length === 1 ? '' : 's'}`;
 
   return (
@@ -171,7 +187,7 @@ export default function PresentationMode({ records, allRecords, userId, currentU
 
         <div className="ml-auto flex items-center gap-1.5">
           <span className="text-sm text-slate-500 tabular-nums mr-2" aria-live="polite">
-            {index + 1} / {slides.length}
+            {Math.min(index, last) + 1} / {slides.length}
           </span>
           <button type="button" onClick={() => go(index - 1)} disabled={index === 0} aria-label="Previous slide"
             className="p-2 rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer">
@@ -180,6 +196,12 @@ export default function PresentationMode({ records, allRecords, userId, currentU
           <button type="button" onClick={() => go(index + 1)} disabled={index === last} aria-label="Next slide"
             className="p-2 rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer">
             <ChevronRight className="w-4 h-4" />
+          </button>
+          <button type="button" onClick={() => setShowPicker(v => !v)} aria-expanded={showPicker}
+            title="Choose which cases to present"
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-sm cursor-pointer ${showPicker ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 text-slate-700 hover:bg-slate-50'}`}>
+            <ListChecks className="w-4 h-4" aria-hidden />
+            <span className="hidden md:inline">Cases ({cases.length})</span>
           </button>
           <button type="button" onClick={copyLink} aria-label="Copy link to this presentation" title="Copy link to this presentation"
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-slate-200 text-sm text-slate-700 hover:bg-slate-50 cursor-pointer">
@@ -205,13 +227,17 @@ export default function PresentationMode({ records, allRecords, userId, currentU
           <div className="h-full max-w-[1600px] mx-auto">
             <PowerBiMirror records={records} currentUser={currentUser} onSelectRecord={openCase} fillHeight />
           </div>
+        ) : slide.kind === 'drivers' ? (
+          // Many driver tables: normal text size, scroll down the page instead of shrinking.
+          <div className="h-full overflow-y-auto">
+            <div className="max-w-[1400px] mx-auto"><DriverScores records={records} /></div>
+          </div>
         ) : (
-        <FitToScreen key={index}>
+        <FitToScreen key={index} scroll={slide.kind === 'topics'}>
           {slide.kind === 'summary' && (
             <ExecutiveOverview records={records} allRecords={allRecords} currentUser={currentUser} section="trends" presenting />
           )}
           {slide.kind === 'transactions' && <NpsByTransaction records={records} />}
-          {slide.kind === 'drivers' && <DriverScores records={records} />}
 
           {slide.kind === 'topics' && <TextAnalyticsDashboard userId={userId} vocRecords={records} slideOnly />}
           {slide.kind === 'case' && (
@@ -219,13 +245,17 @@ export default function PresentationMode({ records, allRecords, userId, currentU
               <VocMatrixSlide key={slide.record.id} record={slide.record} />
             ) : (
               <p className="bg-white border border-slate-200 rounded-xl p-10 text-center text-slate-600">
-                No closed cases in this period yet. Cases show here once their status is Completed or Closed.
+                No cases ticked yet. Use Cases at the top to tick the cases to present.
               </p>
             )
           )}
         </FitToScreen>
         )}
       </div>
+
+      {showPicker && (
+        <PresentCasePicker cases={closed} choice={choice} onChange={changeChoice} onClose={() => { setShowPicker(false); rootRef.current?.focus(); }} />
+      )}
 
       {/* Progress dots for the overview slides + case progress */}
       <footer className="h-10 shrink-0 bg-white border-t border-slate-200 flex items-center justify-center gap-2 px-4">
