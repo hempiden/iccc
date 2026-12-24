@@ -233,7 +233,7 @@ export default function PresentationMode({ records, allRecords, userId, currentU
             <div className="max-w-[1400px] mx-auto"><DriverScores records={records} /></div>
           </div>
         ) : (
-        <FitToScreen key={index}>
+        <FitToScreen key={index} scroll={slide.kind === 'topics'}>
           {slide.kind === 'summary' && (
             <ExecutiveOverview records={records} allRecords={allRecords} currentUser={currentUser} section="trends" presenting />
           )}
