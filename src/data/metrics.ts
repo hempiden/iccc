@@ -173,11 +173,16 @@ function figures(current: VoCRecord[], lastYear: VoCRecord[] | null): PeriodFigu
   };
 }
 
-export function periodComparison(records: VoCRecord[]): PeriodComparison | null {
-  const dated = records
+/** `history` = the same responses over every date, so last year is complete even when `records` is a shorter window. */
+const datedList = (records: VoCRecord[]) =>
+  records
     .map(r => ({ r, d: responseDate(r) }))
     .filter((x): x is { r: VoCRecord; d: Date } => x.d !== null);
+
+export function periodComparison(records: VoCRecord[], history?: VoCRecord[]): PeriodComparison | null {
+  const dated = datedList(records);
   if (dated.length === 0) return null;
+  const past = history ? datedList(history) : dated;
 
   const asOf = new Date(Math.max(...dated.map(x => x.d.getTime())));
   const year = asOf.getFullYear();
@@ -187,7 +192,7 @@ export function periodComparison(records: VoCRecord[]): PeriodComparison | null 
 
   const ytd = dated.filter(x => x.d.getFullYear() === year).map(x => x.r);
   const mtd = dated.filter(x => x.d.getFullYear() === year && x.d.getMonth() === month).map(x => x.r);
-  const lastYear = dated.filter(x => x.d.getFullYear() === year - 1);
+  const lastYear = past.filter(x => x.d.getFullYear() === year - 1);
   const hasLastYear = lastYear.length > 0;
   const ytdLy = lastYear.filter(x => dayKey(x.d) <= limit).map(x => x.r);
   const mtdLy = lastYear.filter(x => x.d.getMonth() === month && x.d.getDate() <= asOf.getDate()).map(x => x.r);
@@ -317,11 +322,11 @@ function isoWeek(d: Date): { year: number; week: number } {
  * months kept, so gaps show), each with the same month a year earlier. Weekly: ISO weeks, the last 12 with
  * data range. Daily: day of the week (Mon–Sun) across the whole period.
  */
-export function trendBuckets(records: VoCRecord[], interval: TrendInterval): TrendBucket[] {
-  const dated = records
-    .map(r => ({ r, d: responseDate(r) }))
-    .filter((x): x is { r: VoCRecord; d: Date } => x.d !== null);
+export function trendBuckets(records: VoCRecord[], interval: TrendInterval, history?: VoCRecord[]): TrendBucket[] {
+  const dated = datedList(records);
   if (dated.length === 0) return [];
+  // Last year's figures come from the full history when given (the chart may show only a window).
+  const past = history ? datedList(history) : dated;
 
   if (interval === 'daily') {
     const names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -339,19 +344,24 @@ export function trendBuckets(records: VoCRecord[], interval: TrendInterval): Tre
     const end = last.getFullYear() * 12 + last.getMonth();
     const count = Math.min(TREND_MONTHS, end - start + 1);
     const from = end - count + 1;
-    const byMonth = new Map<number, VoCRecord[]>();
-    dated.forEach(({ r, d }) => {
-      const k = d.getFullYear() * 12 + d.getMonth();
-      const list = byMonth.get(k);
-      if (list) list.push(r);
-      else byMonth.set(k, [r]);
-    });
+    const group = (list: { r: VoCRecord; d: Date }[]) => {
+      const map = new Map<number, VoCRecord[]>();
+      list.forEach(({ r, d }) => {
+        const k = d.getFullYear() * 12 + d.getMonth();
+        const items = map.get(k);
+        if (items) items.push(r);
+        else map.set(k, [r]);
+      });
+      return map;
+    };
+    const byMonth = group(dated);
+    const pastByMonth = history ? group(past) : byMonth;
     const multiYear = Math.floor(from / 12) !== Math.floor(end / 12);
     return Array.from({ length: count }, (_, i) => {
       const abs = from + i;
       const y = Math.floor(abs / 12);
       const m = abs % 12;
-      const prev = npsBreakdown(byMonth.get(abs - 12) ?? []);
+      const prev = npsBreakdown(pastByMonth.get(abs - 12) ?? []);
       return {
         key: `${y}-${m}`,
         label: multiYear ? `${MONTHS[m]} ’${String(y).slice(-2)}` : MONTHS[m],
@@ -382,7 +392,7 @@ export function trendBuckets(records: VoCRecord[], interval: TrendInterval): Tre
     prevStart.setDate(prevStart.getDate() - 364);
     const prevEnd = new Date(prevStart);
     prevEnd.setDate(prevEnd.getDate() + 7);
-    const prev = npsBreakdown(dated.filter(x => x.d >= prevStart && x.d < prevEnd).map(x => x.r));
+    const prev = npsBreakdown(past.filter(x => x.d >= prevStart && x.d < prevEnd).map(x => x.r));
     const w = isoWeek(start);
     return {
       key: `${w.year}-W${w.week}`,

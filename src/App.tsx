@@ -1326,6 +1326,7 @@ export default function App() {
                     <Suspense fallback={<ScreenLoading />}><ExecutiveOverview 
                       records={filteredByTimelineAndChannel} 
                       allRecords={records} 
+                      historyRecords={filteredByChannelOnly}
                       currentUser={currentUser} 
                       selectedTransactionFilter={transactionFilter !== 'All' ? transactionFilter : null}
                       onSelectTransactionFilter={(tx) => setTransactionFilter(tx || 'All')}

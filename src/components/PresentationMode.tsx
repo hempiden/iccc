@@ -313,7 +313,7 @@ export default function PresentationMode({ records, allRecords, userId, currentU
         ) : (
         <FitToScreen key={index} scroll={slide.kind === 'topics'}>
           {slide.kind === 'summary' && (
-            <ExecutiveOverview records={summaryRecords} allRecords={allRecords} currentUser={currentUser} section="trends" presenting />
+            <ExecutiveOverview records={summaryRecords} allRecords={allRecords} historyRecords={records} currentUser={currentUser} section="trends" presenting />
           )}
           {slide.kind === 'transactions' && <NpsByTransaction records={pageRecords} />}
 

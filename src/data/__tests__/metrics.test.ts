@@ -102,6 +102,14 @@ describe('trendBuckets', () => {
     expect(mar26.lastYear).toEqual({ label: 'Mar 2025', n: 2, nps: 0 });
     expect(b[0].lastYear?.n).toBe(0);
   });
+
+  it('reads last year from the full history when the chart shows a shorter window', () => {
+    const shown = [rec(10, '2025-12-02'), rec(10, '2026-03-10')];
+    const history = [rec(0, '2025-03-01'), ...shown];
+    const b = trendBuckets(shown, 'monthly', history);
+    expect(b.find(x => x.fullLabel === 'Mar 2026')!.lastYear).toEqual({ label: 'Mar 2025', n: 1, nps: -100 });
+    expect(periodComparison(shown, history)!.hasLastYear).toBe(true);
+  });
 });
 
 describe('formatting', () => {
