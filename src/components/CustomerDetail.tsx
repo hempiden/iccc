@@ -10,6 +10,7 @@ import { VoCRecord, ActionOwner, TimelineEvent, VoCComment } from '../types';
 import { getSurveyUrl, getCleanSurveyId, getSurveyIdSuffix, healRecordTimeline, formatTargetDeadline, getFollowUpTag } from '../utils/parser';
 import { fetchColleagues } from '../services/accounts';
 import { exportActionMatrixSlideToPowerPoint } from '../utils/pptxExport';
+import { exportFailedMessage } from '../utils/pptxFile';
 import MetricCards from './MetricCards';
 import Timeline from './Timeline';
 
@@ -636,7 +637,7 @@ ${editTimeline.map((t, idx) => `[${idx + 1}] ${t.timestamp} - ${t.action} (PIC: 
       await exportActionMatrixSlideToPowerPoint(currentRecordWithEdits, currentUser);
     } catch (err) {
       console.error('Failed to export PowerPoint slide:', err);
-      alert('Could not generate PowerPoint slide. Please try again.');
+      alert(exportFailedMessage(err));
     } finally {
       setIsExportingSlide(false);
     }

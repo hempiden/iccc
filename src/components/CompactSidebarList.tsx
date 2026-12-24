@@ -4,6 +4,7 @@ import { VoCRecord, ActionOwner } from '../types';
 import { getSurveyUrl, getCleanSurveyId, getSurveyIdSuffix } from '../utils/parser';
 import { exportFilteredExcelWorkbook, exportFilteredCSV } from '../utils/excelDatabase';
 import { exportVoCToPowerPoint } from '../utils/pptxExport';
+import { exportFailedMessage } from '../utils/pptxFile';
 
 interface CompactSidebarListProps {
   records: VoCRecord[];
@@ -115,6 +116,7 @@ export default function CompactSidebarList({
       }
     } catch (err) {
       console.error('Export failed:', err);
+      alert(exportFailedMessage(err));
     } finally {
       setIsExporting(false);
       setShowExportMenu(false);

@@ -50,3 +50,18 @@ export async function savePresentation(pres: pptxgen, fileName: string): Promise
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
+
+/** True when a part of the app couldn't be downloaded (usually: a new version went live while the page was open). */
+export function isStaleAppError(err: unknown): boolean {
+  const msg = String((err as Error)?.message || err || '');
+  return /dynamically imported module|Importing a module script failed|error loading dynamically imported|Failed to fetch|ChunkLoadError/i.test(msg);
+}
+
+/** What to tell the person when a download fails, instead of failing silently. */
+export function exportFailedMessage(err: unknown): string {
+  if (isStaleAppError(err)) {
+    return 'A new version of the dashboard went live while this page was open, so the download could not start. Reload the page (Ctrl+R) and try again.';
+  }
+  const detail = String((err as Error)?.message || err || '').slice(0, 200);
+  return `The download could not be made${detail ? `: ${detail}` : '.'} Please reload the page and try again, and send a screenshot of this message if it happens again.`;
+}
