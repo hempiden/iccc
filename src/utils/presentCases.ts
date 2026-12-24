@@ -1,3 +1,4 @@
+import { facilityOf } from './parser';
 import type { VoCRecord } from '../types';
 import { responseDate } from '../data/metrics';
 
@@ -79,4 +80,22 @@ export function lastDays(cases: VoCRecord[], days: number): [string, string] | n
   const start = new Date(end);
   start.setDate(start.getDate() - (days - 1));
   return [isoDay(start), isoDay(end)];
+}
+
+export interface SlideFilter {
+  /** 'All' or a facility chip (PNHSVC…, "Other"). */
+  facility: string;
+  from: string;
+  to: string;
+  /** Empty = every NPS category. */
+  groups: NpsGroup[];
+}
+
+export const NO_SLIDE_FILTER: SlideFilter = { facility: 'All', from: '', to: '', groups: [] };
+
+/** The facility slide's slicers: facility, answered date range and NPS category. */
+export function sliceRecords(records: VoCRecord[], f: SlideFilter): VoCRecord[] {
+  return inDateRange(records, f.from, f.to).filter(
+    r => (f.facility === 'All' || facilityOf(r) === f.facility) && (f.groups.length === 0 || f.groups.includes(groupOf(r))),
+  );
 }
