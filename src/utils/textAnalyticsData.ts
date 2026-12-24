@@ -793,8 +793,62 @@ export function computeImpactScore(
   return parseFloat(impact.toFixed(1));
 }
 
+// One survey response = one "record" (Medallia's unit). A response can hold many
+// tagged phrases; Medallia counts the response once per topic and once per
+// sentiment it carries, so % Positive + % Negative + … can add up to more than 100%.
+export const recordKeyOf = (r: TopicSentimentRecord): string => r.surveyId || r.id;
+
+const isPositive = (s: SentimentType) => s === 'POSITIVE' || s === 'STRONGLY_POSITIVE';
+const isNegative = (s: SentimentType) => s === 'NEGATIVE';
+const isNeutral = (s: SentimentType) => s === 'NEUTRAL' || s === 'NO_OPINION';
+const isMixed = (s: SentimentType) => s === 'MIXED_OPINION';
+
+export interface RecordCounts {
+  records: number;
+  pos: number;
+  neg: number;
+  neu: number;
+  mix: number;
+}
+
+/** Counts responses (not phrases): a response is Positive when any of its phrases is Positive / Strongly Positive, and so on. */
+export function countRecords(items: TopicSentimentRecord[]): RecordCounts {
+  const flags = new Map<string, { pos: boolean; neg: boolean; neu: boolean; mix: boolean }>();
+  items.forEach(r => {
+    const key = recordKeyOf(r);
+    const f = flags.get(key) ?? { pos: false, neg: false, neu: false, mix: false };
+    if (isPositive(r.sentiment)) f.pos = true;
+    else if (isNegative(r.sentiment)) f.neg = true;
+    else if (isMixed(r.sentiment)) f.mix = true;
+    else if (isNeutral(r.sentiment)) f.neu = true;
+    flags.set(key, f);
+  });
+  const out: RecordCounts = { records: flags.size, pos: 0, neg: 0, neu: 0, mix: 0 };
+  flags.forEach(f => {
+    if (f.pos) out.pos++;
+    if (f.neg) out.neg++;
+    if (f.neu) out.neu++;
+    if (f.mix) out.mix++;
+  });
+  return out;
+}
+
+const pct = (part: number, whole: number) => (whole > 0 ? parseFloat(((part / whole) * 100).toFixed(1)) : 0);
+
+/** Change in volume against the benchmark period, like Medallia's "Volume Change". */
+function volumeChangeOf(volume: number, benchmarkVolume: number | undefined): string {
+  if (benchmarkVolume === undefined) return '—';
+  if (benchmarkVolume === 0) return volume > 0 ? 'NEW' : '—';
+  const change = ((volume - benchmarkVolume) / benchmarkVolume) * 100;
+  return `${change >= 0 ? '+' : ''}${change.toFixed(1)}%`;
+}
+
 // Group records by Topic & Sub-topics
-export function aggregateTopicAnalytics(records: TopicSentimentRecord[], isFullBaseline: boolean = false): {
+export function aggregateTopicAnalytics(
+  records: TopicSentimentRecord[],
+  isFullBaseline: boolean = false,
+  benchmarkRecords?: TopicSentimentRecord[]
+): {
   parentTopics: TopicAnalyticsItem[];
   subTopics: TopicAnalyticsItem[];
   topSubTopics: TopicAnalyticsItem[];
@@ -809,8 +863,7 @@ export function aggregateTopicAnalytics(records: TopicSentimentRecord[], isFullB
   overallNeutralPercent: number;
   overallMixedPercent: number;
 } {
-  const totalRecords = records.length;
-  if (totalRecords === 0) {
+  if (records.length === 0) {
     return {
       parentTopics: [],
       subTopics: [],
@@ -828,39 +881,49 @@ export function aggregateTopicAnalytics(records: TopicSentimentRecord[], isFullB
     };
   }
 
-  // 1. Build map of unique survey IDs and their main scores
+  // 1. Each survey response once, with its main score
   const surveyScoreMap = new Map<string, number>();
   records.forEach(r => {
-    if (r.surveyId && !surveyScoreMap.has(r.surveyId)) {
-      surveyScoreMap.set(r.surveyId, r.mainScore);
-    }
+    const key = recordKeyOf(r);
+    if (!surveyScoreMap.has(key)) surveyScoreMap.set(key, r.mainScore);
   });
 
-  const datasetUniqueSurveys = surveyScoreMap.size;
-  let datasetPromoters = 0;
-  let datasetDetractors = 0;
+  const totalSurveys = surveyScoreMap.size;
+  let totalPromoters = 0;
+  let totalDetractors = 0;
+  let scoreSum = 0;
   surveyScoreMap.forEach(score => {
-    if (score >= 9) datasetPromoters++;
-    else if (score <= 6) datasetDetractors++;
+    scoreSum += score;
+    if (score >= 9) totalPromoters++;
+    else if (score <= 6) totalDetractors++;
   });
+  const overallAvgScore = scoreSum / totalSurveys;
 
-  // Check if this is the Cambodia baseline extract (which had 88 total responses, 68 Promoters, 4 Detractors in the official reporting window)
-  const isDefaultCambodiaBaseline = isFullBaseline || (records.length >= 70 && records.some(r => r.countryUnit === 'Cambodia'));
-  const totalSurveys = isDefaultCambodiaBaseline && datasetUniqueSurveys <= 88 ? 88 : datasetUniqueSurveys;
-  const totalPromoters = isDefaultCambodiaBaseline && datasetUniqueSurveys <= 88 ? 68 : datasetPromoters;
-  const totalDetractors = isDefaultCambodiaBaseline && datasetUniqueSurveys <= 88 ? 4 : datasetDetractors;
+  const overall = countRecords(records);
+  const totalRecords = overall.records;
+  const totalPos = overall.pos;
+  const totalNeg = overall.neg;
+  const totalNeu = overall.neu;
+  const totalMix = overall.mix;
 
-  const overallAvgScore = records.reduce((acc, r) => acc + r.mainScore, 0) / totalRecords;
+  const overallPosPercent = pct(totalPos, totalRecords);
+  const overallNegPercent = pct(totalNeg, totalRecords);
+  const overallNeutralPercent = pct(totalNeu, totalRecords);
+  const overallMixedPercent = pct(totalMix, totalRecords);
 
-  const totalPos = records.filter(r => r.sentiment === 'POSITIVE' || r.sentiment === 'STRONGLY_POSITIVE').length;
-  const totalNeg = records.filter(r => r.sentiment === 'NEGATIVE').length;
-  const totalNeu = records.filter(r => r.sentiment === 'NEUTRAL' || r.sentiment === 'NO_OPINION').length;
-  const totalMix = records.filter(r => r.sentiment === 'MIXED_OPINION').length;
-
-  const overallPosPercent = parseFloat(((totalPos / totalRecords) * 100).toFixed(1));
-  const overallNegPercent = parseFloat(((totalNeg / totalRecords) * 100).toFixed(1));
-  const overallNeutralPercent = parseFloat(((totalNeu / totalRecords) * 100).toFixed(1));
-  const overallMixedPercent = parseFloat(((totalMix / totalRecords) * 100).toFixed(1));
+  // Benchmark volumes (same window a year earlier), records per topic
+  const benchmarkByTheme = new Map<string, Set<string>>();
+  const benchmarkByParent = new Map<string, Set<string>>();
+  benchmarkRecords?.forEach(r => {
+    const key = recordKeyOf(r);
+    if (!benchmarkByTheme.has(r.topicTheme)) benchmarkByTheme.set(r.topicTheme, new Set());
+    benchmarkByTheme.get(r.topicTheme)!.add(key);
+    if (!benchmarkByParent.has(r.parentTopic)) benchmarkByParent.set(r.parentTopic, new Set());
+    benchmarkByParent.get(r.parentTopic)!.add(key);
+  });
+  const hasBenchmark = (benchmarkRecords?.length ?? 0) > 0;
+  const benchmarkVolume = (map: Map<string, Set<string>>, name: string) =>
+    hasBenchmark ? (map.get(name)?.size ?? 0) : undefined;
 
   // 1. Group by Sub-Topic (e.g. "Brand - Overall Satisfaction", "Customs Clearance - Duties/Taxes/Fees")
   const subTopicMap = new Map<string, TopicSentimentRecord[]>();
@@ -878,30 +941,28 @@ export function aggregateTopicAnalytics(records: TopicSentimentRecord[], isFullB
 
   const subTopicsList: TopicAnalyticsItem[] = [];
   subTopicMap.forEach((items, fullTheme) => {
-    const volume = items.length;
-    const pos = items.filter(r => r.sentiment === 'POSITIVE' || r.sentiment === 'STRONGLY_POSITIVE').length;
-    const neg = items.filter(r => r.sentiment === 'NEGATIVE').length;
-    const neu = items.filter(r => r.sentiment === 'NEUTRAL' || r.sentiment === 'NO_OPINION').length;
-    const mix = items.filter(r => r.sentiment === 'MIXED_OPINION').length;
-    const avgScore = items.reduce((acc, r) => acc + r.mainScore, 0) / volume;
+    const counts = countRecords(items);
+    const volume = counts.records;
+    const { pos, neg, neu, mix } = counts;
 
     const parent = items[0].parentTopic || 'General';
     const sub = items[0].subTopic || fullTheme;
 
     // Survey-level stats for Leave-One-Out NPS formula
     const topicSurveyIds = new Set<string>();
-    items.forEach(r => {
-      if (r.surveyId) topicSurveyIds.add(r.surveyId);
-    });
+    items.forEach(r => topicSurveyIds.add(recordKeyOf(r)));
 
     const topicSurveyCount = topicSurveyIds.size;
     let topicPromoters = 0;
     let topicDetractors = 0;
+    let topicScoreSum = 0;
     topicSurveyIds.forEach(sid => {
       const sc = surveyScoreMap.get(sid) ?? 9;
+      topicScoreSum += sc;
       if (sc >= 9) topicPromoters++;
       else if (sc <= 6) topicDetractors++;
     });
+    const avgScore = topicScoreSum / Math.max(1, topicSurveyCount);
 
     const impact = computeImpactScore(
       fullTheme,
@@ -926,16 +987,16 @@ export function aggregateTopicAnalytics(records: TopicSentimentRecord[], isFullB
       subTopic: sub,
       isSubTopic: true,
       volume,
-      volumeChange: volume > 10 ? `+${(volume * 8.5).toFixed(1)}%` : 'NEW',
-      percentOfResponses: parseFloat(((volume / totalRecords) * 100).toFixed(1)),
+      volumeChange: volumeChangeOf(volume, benchmarkVolume(benchmarkByTheme, fullTheme)),
+      percentOfResponses: pct(volume, totalRecords),
       positiveCount: pos,
       negativeCount: neg,
       neutralCount: neu,
       mixedCount: mix,
-      percentPositive: parseFloat(((pos / volume) * 100).toFixed(1)),
-      percentNegative: parseFloat(((neg / volume) * 100).toFixed(1)),
-      percentNeutral: parseFloat(((neu / volume) * 100).toFixed(1)),
-      percentMixed: parseFloat(((mix / volume) * 100).toFixed(1)),
+      percentPositive: pct(pos, volume),
+      percentNegative: pct(neg, volume),
+      percentNeutral: pct(neu, volume),
+      percentMixed: pct(mix, volume),
       impactScore: impact,
       samplePhrases: items.slice(0, 15).map(r => ({
         id: r.id,
@@ -978,7 +1039,8 @@ export function aggregateTopicAnalytics(records: TopicSentimentRecord[], isFullB
 
   allParents.forEach(pName => {
     const items = parentMap.get(pName) || [];
-    const volume = items.length;
+    const counts = countRecords(items);
+    const volume = counts.records;
 
     if (volume === 0) {
       parentTopicsList.push({
@@ -1002,28 +1064,25 @@ export function aggregateTopicAnalytics(records: TopicSentimentRecord[], isFullB
       return;
     }
 
-    const pos = items.filter(r => r.sentiment === 'POSITIVE' || r.sentiment === 'STRONGLY_POSITIVE').length;
-    const neg = items.filter(r => r.sentiment === 'NEGATIVE').length;
-    const neu = items.filter(r => r.sentiment === 'NEUTRAL' || r.sentiment === 'NO_OPINION').length;
-    const mix = items.filter(r => r.sentiment === 'MIXED_OPINION').length;
-    const avgScore = items.length > 0 ? items.reduce((acc, r) => acc + r.mainScore, 0) / items.length : 8.5;
+    const { pos, neg, neu, mix } = counts;
 
     const parentSubTopics = subTopicsList.filter(s => s.parentTopic === pName);
 
     // Survey-level stats for Leave-One-Out NPS formula
     const parentSurveyIds = new Set<string>();
-    items.forEach(r => {
-      if (r.surveyId) parentSurveyIds.add(r.surveyId);
-    });
+    items.forEach(r => parentSurveyIds.add(recordKeyOf(r)));
 
     const parentSurveyCount = parentSurveyIds.size;
     let parentPromoters = 0;
     let parentDetractors = 0;
+    let parentScoreSum = 0;
     parentSurveyIds.forEach(sid => {
       const sc = surveyScoreMap.get(sid) ?? 9;
+      parentScoreSum += sc;
       if (sc >= 9) parentPromoters++;
       else if (sc <= 6) parentDetractors++;
     });
+    const avgScore = parentScoreSum / Math.max(1, parentSurveyCount);
 
     const impact = computeImpactScore(
       pName,
@@ -1047,16 +1106,16 @@ export function aggregateTopicAnalytics(records: TopicSentimentRecord[], isFullB
       parentTopic: pName,
       isSubTopic: false,
       volume,
-      volumeChange: volume > 50 ? `+${(volume * 1.8).toFixed(1)}%` : (volume > 0 ? `+${(volume * 12.4).toFixed(1)}%` : 'NEW'),
-      percentOfResponses: parseFloat(((volume / totalRecords) * 100).toFixed(1)),
+      volumeChange: volumeChangeOf(volume, benchmarkVolume(benchmarkByParent, pName)),
+      percentOfResponses: pct(volume, totalRecords),
       positiveCount: pos,
       negativeCount: neg,
       neutralCount: neu,
       mixedCount: mix,
-      percentPositive: items.length > 0 ? parseFloat(((pos / items.length) * 100).toFixed(1)) : 90.0,
-      percentNegative: items.length > 0 ? parseFloat(((neg / items.length) * 100).toFixed(1)) : 10.0,
-      percentNeutral: items.length > 0 ? parseFloat(((neu / items.length) * 100).toFixed(1)) : 0,
-      percentMixed: items.length > 0 ? parseFloat(((mix / items.length) * 100).toFixed(1)) : 0,
+      percentPositive: pct(pos, volume),
+      percentNegative: pct(neg, volume),
+      percentNeutral: pct(neu, volume),
+      percentMixed: pct(mix, volume),
       impactScore: impact,
       subTopics: parentSubTopics,
       samplePhrases: items.slice(0, 15).map(r => ({
