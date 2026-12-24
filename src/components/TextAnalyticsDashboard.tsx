@@ -601,9 +601,24 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
   };
 
   // Compute aggregated topic analytics based on date-filtered records
+  // Medallia's benchmark: the same window one year earlier
+  const benchmarkRecords = useMemo(() => {
+    const from = startDate || minDate;
+    const to = endDate || maxDate;
+    if (!from || !to) return [];
+    const yearBack = (d: string) => `${Number(d.substring(0, 4)) - 1}${d.substring(4, 10)}`;
+    const bFrom = yearBack(from);
+    const bTo = yearBack(to);
+    return records.filter(r => {
+      if (!r.responseDate) return false;
+      const d = r.responseDate.substring(0, 10);
+      return d >= bFrom && d <= bTo;
+    });
+  }, [records, startDate, endDate, minDate, maxDate]);
+
   const analytics = useMemo(() => {
-    return aggregateTopicAnalytics(filteredRecords, isAllTime);
-  }, [filteredRecords, isAllTime]);
+    return aggregateTopicAnalytics(filteredRecords, isAllTime, benchmarkRecords);
+  }, [filteredRecords, isAllTime, benchmarkRecords]);
 
   // Save to the user's private Firestore bucket and user-scoped local storage (with deduplication)
   const saveRecords = (newRecords: TopicSentimentRecord[]) => {
@@ -1621,7 +1636,7 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
                   {analytics.overallPosPercent}%
                 </div>
                 <div className="text-xs text-slate-500 mt-0.5 font-medium">
-                  {filteredRecords.filter(r => r.sentiment === 'POSITIVE' || r.sentiment === 'STRONGLY_POSITIVE').length} of {filteredRecords.length} records
+                  {analytics.totalPos} of {analytics.totalRecords} responses
                 </div>
               </div>
 
@@ -1639,7 +1654,7 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
                   {analytics.overallNegPercent}%
                 </div>
                 <div className="text-xs text-slate-500 mt-0.5 font-medium">
-                  {filteredRecords.filter(r => r.sentiment === 'NEGATIVE').length} of {filteredRecords.length} records
+                  {analytics.totalNeg} of {analytics.totalRecords} responses
                 </div>
               </div>
 
@@ -1657,7 +1672,7 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
                   {analytics.overallMixedPercent}%
                 </div>
                 <div className="text-xs text-slate-500 mt-0.5 font-medium">
-                  {filteredRecords.filter(r => r.sentiment === 'MIXED_OPINION').length} records
+                  {analytics.totalMix} of {analytics.totalRecords} responses
                 </div>
               </div>
 
@@ -1675,7 +1690,7 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
                   {analytics.overallNeutralPercent}%
                 </div>
                 <div className="text-xs text-slate-500 mt-0.5 font-medium">
-                  {filteredRecords.filter(r => r.sentiment === 'NEUTRAL' || r.sentiment === 'NO_OPINION').length} records
+                  {analytics.totalNeu} of {analytics.totalRecords} responses
                 </div>
               </div>
             </div>
@@ -2071,9 +2086,9 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
                               </span>
                               <span
                                 className="text-[8px] font-extrabold text-emerald-800/80 bg-emerald-100/90 px-1.5 py-0.5 rounded-full mt-0.5"
-                                title={`${t.volume} verbatim ${t.volume === 1 ? 'phrase' : 'phrases'} (${t.volume} survey ${t.volume === 1 ? 'record' : 'records'})`}
+                                title={`${t.volume} survey ${t.volume === 1 ? 'response' : 'responses'} mention this topic`}
                               >
-                                {t.volume} {t.volume === 1 ? 'phrase' : 'phrases'}
+                                {t.volume} {t.volume === 1 ? 'response' : 'responses'}
                               </span>
                             </div>
                             {/* Bar container */}
@@ -2115,9 +2130,9 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
                               </span>
                               <span
                                 className="text-[8px] font-extrabold text-red-800/80 bg-red-100/90 px-1.5 py-0.5 rounded-full mt-0.5"
-                                title={`${t.volume} verbatim ${t.volume === 1 ? 'phrase' : 'phrases'} (${t.volume} survey ${t.volume === 1 ? 'record' : 'records'})`}
+                                title={`${t.volume} survey ${t.volume === 1 ? 'response' : 'responses'} mention this topic`}
                               >
-                                {t.volume} {t.volume === 1 ? 'phrase' : 'phrases'}
+                                {t.volume} {t.volume === 1 ? 'response' : 'responses'}
                               </span>
                             </div>
                             {/* Bar container */}
@@ -2144,13 +2159,13 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
                     <div>
                       <div className="text-3xl font-black text-emerald-600 leading-none">{analytics.overallPosPercent}%</div>
                       <div className="text-xs font-semibold text-slate-700 mt-1">
-                        Positive ({analytics.totalPos} {analytics.totalPos === 1 ? 'phrase' : 'phrases'})
+                        Positive ({analytics.totalPos} {analytics.totalPos === 1 ? 'response' : 'responses'})
                       </div>
                     </div>
                     <div>
                       <div className="text-3xl font-black text-red-600 leading-none">{analytics.overallNegPercent}%</div>
                       <div className="text-xs font-semibold text-slate-700 mt-1">
-                        Negative ({analytics.totalNeg} {analytics.totalNeg === 1 ? 'phrase' : 'phrases'})
+                        Negative ({analytics.totalNeg} {analytics.totalNeg === 1 ? 'response' : 'responses'})
                       </div>
                     </div>
                   </div>
