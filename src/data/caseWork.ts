@@ -131,3 +131,24 @@ export function statusForStage(stage: CaseStage): VoCRecord['status'] {
 export function moveToStage(r: VoCRecord, stage: CaseStage, now: Date = new Date()): VoCRecord {
   return { ...r, stage, status: statusForStage(stage), stageUpdatedAt: now.toISOString() };
 }
+
+const headerKey = (h: string) => h.toLowerCase().replace(/[^a-z0-9]/g, '');
+/** Columns only our own workspace backup has (a Medallia export never does). */
+const BACKUP_ONLY_COLUMNS = [
+  'Primary Customer Comment (Combined)',
+  'Timeline Events JSON',
+  'In-System Comments JSON',
+  'Board Stage',
+  'Assigned Facility / Interaction',
+].map(headerKey);
+
+/**
+ * True when the uploaded rows are our own workspace backup. A "Case Status"
+ * column alone is not enough: the survey system's export can have one too, and
+ * treating that file as a backup would overwrite the team's case work.
+ */
+export function isWorkspaceBackupRows(rows: Record<string, unknown>[]): boolean {
+  const headers = new Set<string>();
+  rows.forEach(row => Object.keys(row).forEach(k => headers.add(headerKey(k))));
+  return headers.has('casestatus') && BACKUP_ONLY_COLUMNS.some(c => headers.has(c));
+}

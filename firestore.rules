@@ -247,6 +247,30 @@ service cloud.firestore {
     }
 
     // =========================================================================
+    // CASE WORK (team's work on a survey; the survey itself stays on each computer)
+    // =========================================================================
+    function isValidCaseWork(data) {
+      return data.keys().hasOnly([
+          'surveyId', 'status', 'stage', 'stageUpdatedAt', 'owner', 'deadline',
+          'customSummary', 'actionSummary', 'followUpComments', 'comments',
+          'logCount', 'updatedAt'
+        ])
+        && data.keys().hasAll(['surveyId', 'status', 'logCount', 'updatedAt'])
+        && data.surveyId is string && data.surveyId.size() >= 1 && data.surveyId.size() <= 128
+        && data.status in ['New', 'In Progress', 'Completed']
+        && (!('stage' in data) || data.stage in ['new', 'assigned', 'escalated', 'facility', 'action', 'closed', 'summary'])
+        && optionalString(data, 'stageUpdatedAt', 64)
+        && optionalString(data, 'owner', 200)
+        && optionalString(data, 'deadline', 64)
+        && optionalString(data, 'customSummary', 5000)
+        && optionalString(data, 'actionSummary', 5000)
+        && optionalString(data, 'followUpComments', 5000)
+        && optionalListMax(data, 'comments', 200)
+        && data.logCount is number && data.logCount >= 0 && data.logCount <= 100000
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    // =========================================================================
     // COLLEAGUE & SYSTEM SETTINGS VALIDATORS
     // =========================================================================
     function isValidColleague(data, colleagueId) {
@@ -332,6 +356,15 @@ service cloud.firestore {
         // be read once and deleted (cloudMigration.ts), but never written again.
         allow create, update: if false;
         allow delete: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+      }
+
+      // 1d. Case work only (board stage, status, PIC, deadline, summaries, comments),
+      // by user + survey ID, so a re-upload never loses it. No customer survey data.
+      match /case_work/{surveyId} {
+        allow get, list: if isValidId(userId) && isOwner(userId);
+        allow create, update: if isValidId(userId) && isValidId(surveyId) && isOwner(userId)
+          && isValidCaseWork(request.resource.data);
+        allow delete: if isValidId(userId) && isValidId(surveyId) && isOwner(userId);
       }
     }
 
