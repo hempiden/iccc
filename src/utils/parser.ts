@@ -1,3 +1,4 @@
+import { recordWithoutOrgTag } from './orgTag';
 import { TimelineEvent, VoCRecord } from '../types';
 
 /**
@@ -94,10 +95,10 @@ export function healRecordTimeline(record: VoCRecord): VoCRecord {
     });
   }
 
-  return correctInferredStatus({
+  return recordWithoutOrgTag(correctInferredStatus({
     ...record,
     timeline
-  });
+  }));
 }
 
 type CaseStatus = 'New' | 'In Progress' | 'Completed';

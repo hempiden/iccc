@@ -1,4 +1,5 @@
 import { keyActions } from './keyActions';
+import { withoutOrgTag } from './orgTag';
 import type pptxgen from 'pptxgenjs';
 
 import { newPresentation, savePresentation } from './pptxFile';
@@ -504,9 +505,9 @@ export function addActionMatrixSlide(
   // COLUMN 4: PIC CELL
   // =========================================================================
   const cell4X = tblX + col1W + col2W + col3W;
-  const picName = record.owner || 'Panha Chhun';
+  const picName = withoutOrgTag(record.owner) || 'Unassigned';
   
-  slide.addText(`${picName}\n(DHL KH)`, {
+  slide.addText(picName, {
     x: cell4X + 0.05,
     y: bodyY + (bodyH / 2) - 0.4,
     w: col4W - 0.1,
