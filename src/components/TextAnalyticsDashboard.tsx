@@ -82,11 +82,13 @@ interface TextAnalyticsDashboardProps {
   slideOnly?: boolean;
   /** Receives the ICCC+ slide's figures whenever they change (presentation deck download). */
   onIcccSlideData?: (input: IcccSlideInput) => void;
+  /** Presentation mode's one date filter ("YYYY-MM-DD", empty = all dates). When set it replaces this page's own saved dates. */
+  period?: { from: string; to: string };
 }
 
 type AnalyticsTab = 'top_bottom' | 'summary' | 'iccc' | 'upload';
 
-export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ userId, vocRecords, onBackToVoC, onOpenUpload, tab: tabProp, onTabChange, slideOnly = false, onIcccSlideData }) => {
+export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ userId, vocRecords, onBackToVoC, onOpenUpload, tab: tabProp, onTabChange, slideOnly = false, onIcccSlideData, period }) => {
   const topicStorageKey = getUserTopicStorageKey(userId);
   const highlightsStorageKey = getUserHighlightsStorageKey(userId);
   const startDateStorageKey = getUserDateFilterKey(userId, 'start');
@@ -192,7 +194,7 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
     return { minDate: min || '2026-01-01', maxDate: max || '2026-07-31' };
   }, [records]);
 
-  const [startDate, setStartDateState] = useState<string>(() => {
+  const [savedStart, setStartDateState] = useState<string>(() => {
     try {
       const saved = localStorage.getItem(startDateStorageKey);
       if (saved && saved.trim()) return saved;
@@ -209,7 +211,7 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
     return min || '2026-01-01';
   });
 
-  const [endDate, setEndDateState] = useState<string>(() => {
+  const [savedEnd, setEndDateState] = useState<string>(() => {
     try {
       const saved = localStorage.getItem(endDateStorageKey);
       if (saved && saved.trim()) return saved;
@@ -225,6 +227,9 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
     });
     return max || '2026-07-31';
   });
+
+  const startDate = period ? period.from || minDate : savedStart;
+  const endDate = period ? period.to || maxDate : savedEnd;
 
   // State setters that persist selections per user across browser refresh
   const setStartDate = (val: string) => {

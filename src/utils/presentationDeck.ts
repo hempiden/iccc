@@ -13,6 +13,7 @@ import {
 } from './pptxExport';
 import { addIcccSlide, IcccSlideInput } from './textAnalyticsPptx';
 import { driverGroupStats } from '../data/drivers';
+import { transactionYearOnYear } from '../data/metrics';
 import { FACILITY_SURVEYS, facilityWeeks } from './weeks';
 
 // DHL Cambodia chart colour code (Piden): red = detractor, amber = passive, green = promoter.
@@ -168,12 +169,14 @@ export interface PresentationDeckInput {
   summaryOptions?: ExecutivePptExportOptions;
   /** The Summary slide's responses (presentation mode: the last 13 months). Defaults to records. */
   summaryRecords?: VoCRecord[];
+  /** The same responses over every date, for last-year figures. */
+  history?: VoCRecord[];
   /** Weeks on the facility slide (12 with all dates, else every week in the chosen dates). */
   weeks?: number;
 }
 
 export async function exportPresentationDeck(input: PresentationDeckInput): Promise<void> {
-  const { records, allRecords, cases, topics, currentUser, summaryOptions, summaryRecords, weeks = 12 } = input;
+  const { records, allRecords, cases, topics, currentUser, summaryOptions, summaryRecords, weeks = 12, history } = input;
   if (!records.length) {
     alert('No responses to put on the slides.');
     return;
@@ -185,8 +188,9 @@ export async function exportPresentationDeck(input: PresentationDeckInput): Prom
   pres.author = currentUser?.fullName || 'ICCC dashboard';
   pres.company = 'DHL Express';
 
-  addExecutiveSummarySlide(pres, summaryRecords?.length ? summaryRecords : records, undefined, currentUser, true, summaryOptions);
-  addTransactionAnalyticsSlide(pres, records, undefined, currentUser);
+  addExecutiveSummarySlide(pres, summaryRecords?.length ? summaryRecords : records, undefined, currentUser, true, { ...summaryOptions, history: history ?? summaryOptions?.history });
+  const yoy = transactionYearOnYear(records, history);
+  addTransactionAnalyticsSlide(pres, yoy ? yoy.current : records, undefined, currentUser, yoy?.lastYear ?? null);
   addDriverScoresSlide(pres, records);
   addFacilityWeeklySlide(pres, records, allRecords ?? records, weeks);
   if (topics && (topics.topSubTopics.length || topics.bottomSubTopics.length)) addIcccSlide(pres, topics, 5);

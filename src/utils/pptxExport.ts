@@ -549,6 +549,8 @@ export function addActionMatrixSlide(
 export interface ExecutivePptExportOptions {
   trendInterval?: 'monthly' | 'weekly' | 'daily';
   showLastYear?: boolean;
+  /** The same responses over every date: last-year figures read it (the slide may show only 13 months). */
+  history?: VoCRecord[];
 }
 
 function parseSafePptDate(dStr?: string): Date | null {
@@ -703,7 +705,8 @@ export function addExecutiveSummarySlide(
     return round1(((p - d) / list.length) * 100);
   };
 
-  const hasActualPreviousYear = records.some(r => {
+  const history = options?.history ?? records;
+  const hasActualPreviousYear = history.some(r => {
     const d = parseSafePptDate(r.responseDate || r.creationDate);
     return d !== null && d.getFullYear() === currentYear - 1;
   });
@@ -717,7 +720,7 @@ export function addExecutiveSummarySlide(
 
   // Last year = real records only. Never invent a comparison.
   const lyAllRecords: VoCRecord[] = hasActualPreviousYear
-    ? records.filter(r => {
+    ? history.filter(r => {
         const d = parseSafePptDate(r.responseDate || r.creationDate);
         return d !== null && d.getFullYear() === currentYear - 1;
       })
@@ -797,7 +800,9 @@ export function addExecutiveSummarySlide(
 
   let trendBuckets: PptTrendBucket[] = [];
   if (trendInterval === 'monthly') {
-    const cyDates = cyAllRecords
+    // With history (presentation deck) the chart shows every month on the slide, like the screen.
+    const monthBase = options?.history ? records : cyAllRecords;
+    const cyDates = monthBase
       .map(r => parseSafePptDate(r.responseDate || r.creationDate))
       .filter((d): d is Date => d !== null);
     const minCy = cyDates.length > 0 ? new Date(Math.min(...cyDates.map(d => d.getTime()))) : maxDate;
@@ -818,7 +823,7 @@ export function addExecutiveSummarySlide(
       };
     });
 
-    cyAllRecords.forEach(r => {
+    monthBase.forEach(r => {
       const d = parseSafePptDate(r.responseDate || r.creationDate);
       if (!d) return;
       const m = months.find(item => item.year === d.getFullYear() && item.month === d.getMonth());
@@ -829,10 +834,12 @@ export function addExecutiveSummarySlide(
       else m.cy.detractors++;
     });
 
-    lyAllRecords.forEach(r => {
+    (options?.history ?? lyAllRecords).forEach(r => {
       const d = parseSafePptDate(r.responseDate || r.creationDate);
       if (!d) return;
-      const m = months.find(item => item.month === d.getMonth());
+      const m = options?.history
+        ? months.find(item => item.year - 1 === d.getFullYear() && item.month === d.getMonth())
+        : months.find(item => item.month === d.getMonth());
       if (!m) return;
       m.ly.count++;
       if (r.category === 'Promoter') m.ly.promoters++;
@@ -1828,7 +1835,8 @@ export function addTransactionAnalyticsSlide(
   pres: pptxgen,
   records: VoCRecord[],
   filterContext?: ExportFilterContext,
-  currentUser?: ActionOwner | null
+  currentUser?: ActionOwner | null,
+  lastYear?: Map<string, { n: number; nps: number | null }> | null
 ): void {
   const slide = pres.addSlide();
   slide.background = { color: SLATE_LIGHT };
@@ -1936,6 +1944,7 @@ export function addTransactionAnalyticsSlide(
       { text: 'Transaction Name', options: { bold: true, fill: { color: 'F1F5F9' }, color: SLATE_DARK, fontSize: 9 } },
       { text: 'Cases', options: { bold: true, fill: { color: 'F1F5F9' }, color: SLATE_DARK, align: 'center', fontSize: 9 } },
       { text: 'NPS', options: { bold: true, fill: { color: 'F1F5F9' }, color: SLATE_DARK, align: 'center', fontSize: 9 } },
+      ...(lastYear ? [{ text: 'Same days last year', options: { bold: true, fill: { color: 'F1F5F9' }, color: SLATE_DARK, align: 'center', fontSize: 9 } }] : []),
       { text: 'Performance Rating', options: { bold: true, fill: { color: 'F1F5F9' }, color: SLATE_DARK, align: 'center', fontSize: 9 } }
     ]
   ];
@@ -1948,6 +1957,9 @@ export function addTransactionAnalyticsSlide(
       { text: st.name, options: { fontSize: 8.5, color: SLATE_DARK, bold: true } },
       { text: `${st.count}`, options: { fontSize: 8.5, color: SLATE_GRAY, align: 'center' } },
       { text: formatNps(st.nps), options: { fontSize: 8.5, color: SLATE_DARK, bold: true, align: 'center' } },
+      ...(lastYear
+        ? [{ text: (() => { const ly = lastYear.get(st.name); return ly && ly.n > 0 ? formatNps(ly.nps) : '—'; })(), options: { fontSize: 8.5, color: SLATE_GRAY, align: 'center' } }]
+        : []),
       { text: rating, options: { fontSize: 8.5, color: ratingColor, bold: true, align: 'center' } }
     ]);
   });
@@ -1956,7 +1968,7 @@ export function addTransactionAnalyticsSlide(
     x: leftX + 0.3,
     y: leftY + 0.85,
     w: 7.4,
-    colW: [3.4, 1.1, 1.4, 1.5],
+    colW: lastYear ? [2.9, 0.8, 1.0, 1.3, 1.4] : [3.4, 1.1, 1.4, 1.5],
     rowH: 0.44,
     border: { color: 'E2E8F0', pt: 0.5 }
   });

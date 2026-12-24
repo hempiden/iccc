@@ -112,6 +112,7 @@ export default function PresentationMode({ records, allRecords, userId, currentU
       await exportPresentationDeck({
         records: pageRecords,
         summaryRecords,
+        history: records,
         weeks: datesChosen ? 53 : 12,
         allRecords,
         cases,
@@ -125,7 +126,7 @@ export default function PresentationMode({ records, allRecords, userId, currentU
     } finally {
       setDownloading(false);
     }
-  }, [pageRecords, summaryRecords, datesChosen, allRecords, cases, currentUser]);
+  }, [records, pageRecords, summaryRecords, datesChosen, allRecords, cases, currentUser]);
   // Opened from the Export menu: wait for the topics figures (at most 8 s), then download once.
   const autoDone = useRef(false);
   useEffect(() => {
@@ -281,7 +282,7 @@ export default function PresentationMode({ records, allRecords, userId, currentU
 
       {/* Topics figures for the download, worked out off screen. */}
       <div hidden aria-hidden>
-        <TextAnalyticsDashboard userId={userId} vocRecords={pageRecords} slideOnly onIcccSlideData={onTopics} />
+        <TextAnalyticsDashboard userId={userId} vocRecords={pageRecords} period={{ from, to }} slideOnly onIcccSlideData={onTopics} />
       </div>
 
       {/* Slide */}
@@ -313,7 +314,7 @@ export default function PresentationMode({ records, allRecords, userId, currentU
           )}
           {slide.kind === 'transactions' && <NpsByTransaction records={pageRecords} history={records} />}
 
-          {slide.kind === 'topics' && <TextAnalyticsDashboard userId={userId} vocRecords={pageRecords} slideOnly />}
+          {slide.kind === 'topics' && <TextAnalyticsDashboard userId={userId} vocRecords={pageRecords} period={{ from, to }} slideOnly />}
           {slide.kind === 'case' && (
             slide.caseCount > 0 ? (
               <VocMatrixSlide key={slide.record.id} record={slide.record} />
