@@ -21,6 +21,7 @@ import ScreenLoading from './components/ScreenLoading';
 const ExecutiveOverview = lazy(() => import('./components/ExecutiveOverview'));
 const CustomerDetail = lazy(() => import('./components/CustomerDetail'));
 const PowerBiMirror = lazy(() => import('./components/PowerBiMirror'));
+const PresentationMode = lazy(() => import('./components/PresentationMode'));
 const ColleagueManager = lazy(() => import('./components/ColleagueManager'));
 const SuperadminPanel = lazy(() => import('./components/SuperadminPanel'));
 const TextAnalyticsDashboard = lazy(() =>
@@ -434,6 +435,8 @@ export default function App() {
   const [transactionFilter, setTransactionFilter] = useState<string>(initialFilters.transaction ?? 'All');
   const [facilityFilter, setFacilityFilter] = useState<string>(initialFilters.facility ?? 'All');
   const [presentationMode, setPresentationMode] = useState<boolean>(false);
+  // Full-screen slide show of the dashboard (summary → facility → topics → each closed case).
+  const [showSlideShow, setShowSlideShow] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<'All' | 'Promoter' | 'Passive' | 'Detractor'>(initialFilters.nps ?? 'All');
 
 
@@ -931,6 +934,19 @@ export default function App() {
         </div>
 
         <div className="flex items-center gap-3">
+          {/* Full-screen slide show of the dashboard for meetings */}
+          {records.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowSlideShow(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-[#CC0000] hover:bg-[#A30000] rounded-xl transition-all cursor-pointer shadow-2xs shrink-0"
+              title="Show the dashboard as full-screen slides: summary, NPS by transaction, key drivers, facility, top and bottom topics, then each closed case"
+            >
+              <Presentation className="w-3.5 h-3.5 shrink-0" aria-hidden />
+              <span className="hidden sm:inline">Presentation mode</span>
+            </button>
+          )}
+
           {/* Copy this page's link to send to a teammate */}
           <button
             type="button"
@@ -1333,6 +1349,17 @@ export default function App() {
         </main>
 
       </div>
+      {showSlideShow && (
+        <Suspense fallback={<ScreenLoading />}>
+          <PresentationMode
+            records={filteredByTimelineAndChannel}
+            allRecords={records}
+            userId={currentUser.id}
+            currentUser={currentUser}
+            onClose={() => setShowSlideShow(false)}
+          />
+        </Suspense>
+      )}
       {showSuperadminPanel && currentUser?.role === 'superadmin' && (
         <Suspense fallback={<ScreenLoading />}><SuperadminPanel 
           onClose={() => setShowSuperadminPanel(false)} 

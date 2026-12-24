@@ -76,11 +76,13 @@ interface TextAnalyticsDashboardProps {
   /** Which tab is shown; given by the page address so a link opens the same tab. */
   tab?: AnalyticsTab;
   onTabChange?: (tab: AnalyticsTab) => void;
+  /** Render only the ICCC+ Top and Bottom Topics slide (presentation mode). */
+  slideOnly?: boolean;
 }
 
 type AnalyticsTab = 'top_bottom' | 'summary' | 'iccc' | 'upload';
 
-export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ userId, vocRecords, onBackToVoC, onOpenUpload, tab: tabProp, onTabChange }) => {
+export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ userId, vocRecords, onBackToVoC, onOpenUpload, tab: tabProp, onTabChange, slideOnly = false }) => {
   const topicStorageKey = getUserTopicStorageKey(userId);
   const highlightsStorageKey = getUserHighlightsStorageKey(userId);
   const startDateStorageKey = getUserDateFilterKey(userId, 'start');
@@ -1116,6 +1118,158 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
     setExpandedParents(prev => ({ ...prev, [parentName]: !prev[parentName] }));
   };
 
+  // The ICCC+ Top and Bottom Topics slide; also shown alone in presentation mode.
+  const icccSlide = (
+    <div className="bg-white rounded-2xl shadow-xl border-4 border-slate-800 p-8 space-y-6 max-w-6xl mx-auto font-sans">
+      {/* Slide Top Bar */}
+      <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div>
+          <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+            FOR INTERNAL USE
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-black text-red-600 tracking-tight mt-0.5">
+            ICCC+ - Top and Bottom Topics
+          </h1>
+          <div className="flex items-center gap-2 text-xs text-slate-500 font-medium mt-1">
+            <span className="font-semibold text-slate-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200/60">
+              Time Period: {formatDateRangeDisplay(startDate, endDate)}
+            </span>
+            <span>•</span>
+            <span>Reporting Date: Responsedate</span>
+            {!isAllTime && (
+              <>
+                <span>•</span>
+                <span className="text-indigo-600 font-bold">
+                  {filteredRecords.length} of {records.length} records analyzed
+                </span>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div className="text-right">
+            <div className="text-lg font-black text-red-600">ICCC+</div>
+            <div className="text-[10px] font-bold text-slate-400 uppercase">Cambodia</div>
+          </div>
+        </div>
+      </div>
+
+      {/* Upper Section: one impact chart on a shared scale + sentiment KPIs */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        <div className="lg:col-span-8 bg-white p-5 rounded-xl border border-slate-200">
+          <div className="flex items-baseline justify-between gap-3 mb-2">
+            <h3 className="text-sm font-bold text-slate-900">Which topics raise and lower NPS</h3>
+            <span className="text-[11px] text-slate-500">Top 4 and bottom 4 sub-topics</span>
+          </div>
+          <ImpactDivergingChart
+            top={toImpactBars(analytics.topSubTopics.slice(0, 4))}
+            bottom={toImpactBars(analytics.bottomSubTopics.slice(0, 4))}
+          />
+        </div>
+
+        <div className="lg:col-span-4 bg-white p-5 rounded-xl border border-slate-200 flex flex-col justify-center gap-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            Sentiment of {analytics.totalRecords.toLocaleString()} responses
+          </div>
+          <div>
+            <div className="text-4xl font-black leading-none" style={{ color: '#4d7c0f' }}>{analytics.overallPosPercent}%</div>
+            <div className="text-xs font-semibold text-slate-700 mt-1">Positive · {analytics.totalPos.toLocaleString()} responses</div>
+          </div>
+          <div>
+            <div className="text-4xl font-black leading-none text-[#CC0000]">{analytics.overallNegPercent}%</div>
+            <div className="text-xs font-semibold text-slate-700 mt-1">Negative · {analytics.totalNeg.toLocaleString()} responses</div>
+          </div>
+          <div className="pt-3 border-t border-slate-200 grid grid-cols-2 gap-2 text-xs text-slate-600">
+            <span><strong className="text-slate-900">{analytics.overallMixedPercent}%</strong> Mixed ({analytics.totalMix})</span>
+            <span className="text-right"><strong className="text-slate-900">{analytics.overallNeutralPercent}%</strong> Neutral ({analytics.totalNeu})</span>
+          </div>
+          <p className="text-[10px] text-slate-400 leading-snug">A response can carry more than one sentiment, so the shares can add up to more than 100%.</p>
+        </div>
+      </div>
+
+      {/* Lower Section: repeated words per topic */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {([
+          { type: 'top' as const, title: 'Top 3 topics', items: effectiveTopHighlights, head: '#7CBE34', headText: 'text-slate-900', chip: 'bg-lime-50 border-lime-300 text-slate-900', count: 'text-lime-800' },
+          { type: 'bottom' as const, title: 'Bottom 3 topics', items: effectiveBottomHighlights, head: '#CC0000', headText: 'text-white', chip: 'bg-red-50 border-red-200 text-slate-900', count: 'text-red-700' },
+        ]).map(section => (
+          <div key={section.type} className="border border-slate-200 rounded-xl overflow-hidden bg-white">
+            <div className={`px-4 py-2 text-xs font-black tracking-wider uppercase ${section.headText}`} style={{ backgroundColor: section.head }}>
+              {section.title}
+            </div>
+            <div className="px-4 py-1.5 bg-slate-50 border-b border-slate-200 text-[11px] text-slate-500">
+              What customers say again and again · number = responses that say it
+            </div>
+            <div className="divide-y divide-slate-100">
+              {section.items.length === 0 && (
+                <div className="px-4 py-6 text-sm text-slate-500">No topics in this period yet.</div>
+              )}
+              {section.items.map((item, idx) => (
+                <div key={`${item.topic}_${idx}`} className="px-4 py-3.5 flex gap-4">
+                  <div className="w-36 shrink-0">
+                    <div className="text-sm font-bold text-slate-900 leading-tight">{item.topic}</div>
+                    {item.parentTopic && item.parentTopic !== item.topic && item.parentTopic !== 'General' && (
+                      <div className="text-[11px] text-slate-500 mt-0.5">{item.parentTopic}</div>
+                    )}
+                    <div className={`text-xs font-extrabold mt-1.5 tabular-nums ${section.count}`}>
+                      {item.impactScore > 0 ? '+' : ''}{item.impactScore.toFixed(1)} impact
+                    </div>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    {item.themes.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {item.themes.map(th => (
+                          <ThemeChip
+                            key={th.phrase}
+                            phrase={th.phrase}
+                            count={th.count}
+                            examples={th.examples}
+                            transactionOf={transactionOf}
+                            chipClass={section.chip}
+                            countClass={section.count}
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-slate-500">Too few comments to find repeated words.</p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setSelectedHighlightDetail({
+                        topic: item.topic,
+                        aspect: item.subTopicHighlights[0]?.aspect || item.topic,
+                        summary: item.subTopicHighlights[0]?.summary || '',
+                        type: section.type,
+                        impactScore: item.impactScore,
+                        caseCount: item.responses,
+                        parentTopic: item.parentTopic,
+                        fullTopicName: item.fullTopicName,
+                        contributingPhrases: item.subTopicHighlights[0]?.contributingPhrases,
+                      })}
+                      className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 hover:text-slate-900 underline-offset-2 hover:underline"
+                    >
+                      <Eye className="w-3 h-3" />
+                      Read the {item.responses} {item.responses === 1 ? 'comment' : 'comments'}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Slide Footer */}
+      <div className="flex items-center justify-between text-xs text-slate-400 pt-3 border-t border-slate-100">
+        <span>DHL Express Cambodia | ICCC+ Bi-Monthly Meeting</span>
+        <span className="font-bold text-slate-600">4</span>
+      </div>
+    </div>
+  );
+
+  if (slideOnly) return icccSlide;
+
   return (
     <div className="min-h-screen bg-slate-100 flex flex-col font-sans">
       {/* Same white header as Case CRM, so both pages read as one platform */}
@@ -2079,152 +2233,7 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
             </div>
 
             {/* Slide Frame (Exact Visual Replica) */}
-            <div className="bg-white rounded-2xl shadow-xl border-4 border-slate-800 p-8 space-y-6 max-w-6xl mx-auto font-sans">
-              {/* Slide Top Bar */}
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                <div>
-                  <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
-                    FOR INTERNAL USE
-                  </div>
-                  <h1 className="text-2xl sm:text-3xl font-black text-red-600 tracking-tight mt-0.5">
-                    ICCC+ - Top and Bottom Topics
-                  </h1>
-                  <div className="flex items-center gap-2 text-xs text-slate-500 font-medium mt-1">
-                    <span className="font-semibold text-slate-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200/60">
-                      Time Period: {formatDateRangeDisplay(startDate, endDate)}
-                    </span>
-                    <span>•</span>
-                    <span>Reporting Date: Responsedate</span>
-                    {!isAllTime && (
-                      <>
-                        <span>•</span>
-                        <span className="text-indigo-600 font-bold">
-                          {filteredRecords.length} of {records.length} records analyzed
-                        </span>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <div className="text-right">
-                    <div className="text-lg font-black text-red-600">ICCC+</div>
-                    <div className="text-[10px] font-bold text-slate-400 uppercase">Cambodia</div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Upper Section: one impact chart on a shared scale + sentiment KPIs */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-                <div className="lg:col-span-8 bg-white p-5 rounded-xl border border-slate-200">
-                  <div className="flex items-baseline justify-between gap-3 mb-2">
-                    <h3 className="text-sm font-bold text-slate-900">Which topics raise and lower NPS</h3>
-                    <span className="text-[11px] text-slate-500">Top 4 and bottom 4 sub-topics</span>
-                  </div>
-                  <ImpactDivergingChart
-                    top={toImpactBars(analytics.topSubTopics.slice(0, 4))}
-                    bottom={toImpactBars(analytics.bottomSubTopics.slice(0, 4))}
-                  />
-                </div>
-
-                <div className="lg:col-span-4 bg-white p-5 rounded-xl border border-slate-200 flex flex-col justify-center gap-4">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    Sentiment of {analytics.totalRecords.toLocaleString()} responses
-                  </div>
-                  <div>
-                    <div className="text-4xl font-black leading-none" style={{ color: '#4d7c0f' }}>{analytics.overallPosPercent}%</div>
-                    <div className="text-xs font-semibold text-slate-700 mt-1">Positive · {analytics.totalPos.toLocaleString()} responses</div>
-                  </div>
-                  <div>
-                    <div className="text-4xl font-black leading-none text-[#CC0000]">{analytics.overallNegPercent}%</div>
-                    <div className="text-xs font-semibold text-slate-700 mt-1">Negative · {analytics.totalNeg.toLocaleString()} responses</div>
-                  </div>
-                  <div className="pt-3 border-t border-slate-200 grid grid-cols-2 gap-2 text-xs text-slate-600">
-                    <span><strong className="text-slate-900">{analytics.overallMixedPercent}%</strong> Mixed ({analytics.totalMix})</span>
-                    <span className="text-right"><strong className="text-slate-900">{analytics.overallNeutralPercent}%</strong> Neutral ({analytics.totalNeu})</span>
-                  </div>
-                  <p className="text-[10px] text-slate-400 leading-snug">A response can carry more than one sentiment, so the shares can add up to more than 100%.</p>
-                </div>
-              </div>
-
-              {/* Lower Section: repeated words per topic */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {([
-                  { type: 'top' as const, title: 'Top 3 topics', items: effectiveTopHighlights, head: '#7CBE34', headText: 'text-slate-900', chip: 'bg-lime-50 border-lime-300 text-slate-900', count: 'text-lime-800' },
-                  { type: 'bottom' as const, title: 'Bottom 3 topics', items: effectiveBottomHighlights, head: '#CC0000', headText: 'text-white', chip: 'bg-red-50 border-red-200 text-slate-900', count: 'text-red-700' },
-                ]).map(section => (
-                  <div key={section.type} className="border border-slate-200 rounded-xl overflow-hidden bg-white">
-                    <div className={`px-4 py-2 text-xs font-black tracking-wider uppercase ${section.headText}`} style={{ backgroundColor: section.head }}>
-                      {section.title}
-                    </div>
-                    <div className="px-4 py-1.5 bg-slate-50 border-b border-slate-200 text-[11px] text-slate-500">
-                      What customers say again and again · number = responses that say it
-                    </div>
-                    <div className="divide-y divide-slate-100">
-                      {section.items.length === 0 && (
-                        <div className="px-4 py-6 text-sm text-slate-500">No topics in this period yet.</div>
-                      )}
-                      {section.items.map((item, idx) => (
-                        <div key={`${item.topic}_${idx}`} className="px-4 py-3.5 flex gap-4">
-                          <div className="w-36 shrink-0">
-                            <div className="text-sm font-bold text-slate-900 leading-tight">{item.topic}</div>
-                            {item.parentTopic && item.parentTopic !== item.topic && item.parentTopic !== 'General' && (
-                              <div className="text-[11px] text-slate-500 mt-0.5">{item.parentTopic}</div>
-                            )}
-                            <div className={`text-xs font-extrabold mt-1.5 tabular-nums ${section.count}`}>
-                              {item.impactScore > 0 ? '+' : ''}{item.impactScore.toFixed(1)} impact
-                            </div>
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            {item.themes.length > 0 ? (
-                              <div className="flex flex-wrap gap-1.5">
-                                {item.themes.map(th => (
-                                  <ThemeChip
-                                    key={th.phrase}
-                                    phrase={th.phrase}
-                                    count={th.count}
-                                    examples={th.examples}
-                                    transactionOf={transactionOf}
-                                    chipClass={section.chip}
-                                    countClass={section.count}
-                                  />
-                                ))}
-                              </div>
-                            ) : (
-                              <p className="text-xs text-slate-500">Too few comments to find repeated words.</p>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => setSelectedHighlightDetail({
-                                topic: item.topic,
-                                aspect: item.subTopicHighlights[0]?.aspect || item.topic,
-                                summary: item.subTopicHighlights[0]?.summary || '',
-                                type: section.type,
-                                impactScore: item.impactScore,
-                                caseCount: item.responses,
-                                parentTopic: item.parentTopic,
-                                fullTopicName: item.fullTopicName,
-                                contributingPhrases: item.subTopicHighlights[0]?.contributingPhrases,
-                              })}
-                              className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 hover:text-slate-900 underline-offset-2 hover:underline"
-                            >
-                              <Eye className="w-3 h-3" />
-                              Read the {item.responses} {item.responses === 1 ? 'comment' : 'comments'}
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Slide Footer */}
-              <div className="flex items-center justify-between text-xs text-slate-400 pt-3 border-t border-slate-100">
-                <span>DHL Express Cambodia | ICCC+ Bi-Monthly Meeting</span>
-                <span className="font-bold text-slate-600">4</span>
-              </div>
-            </div>
+            {icccSlide}
           </div>
         )}
 

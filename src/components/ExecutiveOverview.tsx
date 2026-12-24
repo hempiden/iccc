@@ -31,6 +31,8 @@ interface ExecutiveOverviewProps {
   /** Which section is shown; given by the page address so a link opens the same section. */
   section?: Section;
   onSectionChange?: (section: Section) => void;
+  /** Presentation mode: hide the heading row (title, download menu, section switcher). */
+  presenting?: boolean;
 }
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -45,6 +47,7 @@ export default function ExecutiveOverview({
   selectedTransactionFilter,
   section: sectionProp,
   onSectionChange,
+  presenting = false,
 }: ExecutiveOverviewProps) {
   const [ownSection, setOwnSection] = useState<Section>(sectionProp ?? 'all');
   const section = sectionProp ?? ownSection;
@@ -128,6 +131,7 @@ export default function ExecutiveOverview({
   return (
     <div className="w-full space-y-5 print:hidden" id="voc-executive-kpi-dashboard">
       {/* Heading row */}
+      {!presenting && (
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           <h2 className="text-lg font-semibold text-slate-900">Customer feedback overview</h2>
@@ -192,6 +196,8 @@ export default function ExecutiveOverview({
           </div>
         </div>
       </div>
+
+      )}
 
       {/* Key figures */}
       {(section === 'all' || section === 'trends') && comparison && (
