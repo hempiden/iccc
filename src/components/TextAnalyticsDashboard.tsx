@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   FileSpreadsheet,
   Activity,
@@ -1297,7 +1298,331 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
     </div>
   );
 
-  if (slideOnly) return icccSlide;
+  // The comments box sits outside the slide: on the live page, and in presentation mode
+  // inside the full-screen element (anything outside it is hidden while full screen).
+  const highlightModal = selectedHighlightDetail ? createPortal((() => {
+        const { topic, aspect, summary, type, parentTopic, fullTopicName } = selectedHighlightDetail;
+        const allMatchedCases = getMatchingCasesForAspect(topic, aspect, summary, parentTopic, fullTopicName);
+
+        // Filter inside modal
+        const filteredModalCases = allMatchedCases.filter(c => {
+          if (caseModalSentiment !== 'ALL') {
+            if (caseModalSentiment === 'POSITIVE' && c.sentiment !== 'POSITIVE' && c.sentiment !== 'STRONGLY_POSITIVE') return false;
+            if (caseModalSentiment === 'NEGATIVE' && c.sentiment !== 'NEGATIVE') return false;
+            if (caseModalSentiment === 'NEUTRAL' && c.sentiment !== 'NEUTRAL' && c.sentiment !== 'NO_OPINION') return false;
+          }
+          if (caseModalSearch.trim()) {
+            const q = caseModalSearch.toLowerCase();
+            return (
+              c.surveyId.toLowerCase().includes(q) ||
+              c.comment.toLowerCase().includes(q) ||
+              c.phrase.toLowerCase().includes(q) ||
+              c.topicTheme.toLowerCase().includes(q)
+            );
+          }
+          return true;
+        });
+
+        const posCount = filteredModalCases.filter(c => c.sentiment === 'POSITIVE' || c.sentiment === 'STRONGLY_POSITIVE').length;
+        const negCount = filteredModalCases.filter(c => c.sentiment === 'NEGATIVE').length;
+        const avgScore = filteredModalCases.length > 0
+          ? (filteredModalCases.reduce((acc, c) => acc + c.mainScore, 0) / filteredModalCases.length).toFixed(1)
+          : 'N/A';
+
+        const isPositiveType = type === 'top';
+
+        return (
+          <div data-voc-modal className="fixed inset-0 z-[95] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+            <div className="bg-white rounded-2xl max-w-4xl w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col h-[92vh] animate-in fade-in zoom-in-95 duration-200">
+              
+              {/* Modal Header */}
+              <div className={`px-6 py-4 border-b flex items-center justify-between ${
+                isPositiveType ? 'bg-emerald-50/70 border-emerald-200' : 'bg-red-50/70 border-red-200'
+              }`}>
+                <div className="flex items-center gap-3">
+                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
+                    isPositiveType ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white'
+                  }`}>
+                    <MessageSquare className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full border ${
+                        isPositiveType
+                          ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                          : 'bg-red-100 text-red-800 border-red-300'
+                      }`}>
+                        {isPositiveType ? 'Top Driver Topic' : 'Friction Area Topic'}
+                      </span>
+                      <span className="text-xs font-bold text-slate-500">{topic}</span>
+                    </div>
+                    <h3 className="text-base font-black text-slate-900 mt-0.5 flex items-center gap-2">
+                      <span>{aspect}</span>
+                    </h3>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => {
+                    setSelectedHighlightDetail(null);
+                    setCaseModalSearch('');
+                    setCaseModalSentiment('ALL');
+                  }}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Summary Banner & Stats */}
+              <div className="shrink-0 px-4 sm:px-6 py-3 bg-slate-50 border-b border-slate-200 space-y-3">
+                <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
+                  <div className="flex items-center justify-between mb-1">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Executive Summary Highlight (Multi-Survey Synthesis)
+                    </div>
+                    {selectedHighlightDetail.impactScore !== undefined && (
+                      <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded border ${
+                        isPositiveType
+                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                          : 'bg-red-50 text-red-800 border-red-200'
+                      }`}>
+                        {isPositiveType ? `+${selectedHighlightDetail.impactScore.toFixed(1)} Impact` : `${selectedHighlightDetail.impactScore.toFixed(1)} Impact`}
+                        {' • '}
+                        {filteredModalCases.length !== allMatchedCases.length
+                          ? `${filteredModalCases.length} of ${allMatchedCases.length} phrases`
+                          : `${allMatchedCases.length} ${allMatchedCases.length === 1 ? 'phrase' : 'phrases'}`}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-800 font-semibold leading-relaxed">
+                    {summary}
+                  </p>
+                </div>
+
+                {/* Metrics Row */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold text-slate-400 uppercase">Phrase & Survey Count</span>
+                      {selectedHighlightDetail.benchmarkCount && selectedHighlightDetail.benchmarkCount !== allMatchedCases.length ? (
+                        <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200" title="Medallia Executive Benchmark Target">
+                          Benchmark: {selectedHighlightDetail.benchmarkCount}
+                        </span>
+                      ) : (
+                        <span className="text-[9px] font-semibold text-slate-400">
+                          Active Filter
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-lg font-black text-slate-900 mt-0.5 flex items-baseline gap-1.5">
+                      <span>{new Set(filteredModalCases.map(c => c.surveyId)).size} surveys</span>
+                      <span className="text-xs font-semibold text-slate-500">
+                        ({filteredModalCases.length} {filteredModalCases.length === 1 ? 'phrase' : 'phrases'})
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase">Avg Rating Score</span>
+                    <div className="text-lg font-black text-slate-900 mt-0.5">
+                      {avgScore} <span className="text-xs font-normal text-slate-500">/ 10</span>
+                    </div>
+                  </div>
+
+                  <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
+                    <span className="text-[10px] font-bold text-emerald-600 uppercase">Positive Sentiment</span>
+                    <div className="text-lg font-black text-emerald-600 mt-0.5">
+                      {posCount} <span className="text-xs font-semibold text-slate-500">({filteredModalCases.length > 0 ? Math.round((posCount / filteredModalCases.length) * 100) : 0}%)</span>
+                    </div>
+                  </div>
+
+                  <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
+                    <span className="text-[10px] font-bold text-red-600 uppercase">Negative Sentiment</span>
+                    <div className="text-lg font-black text-red-600 mt-0.5">
+                      {negCount} <span className="text-xs font-semibold text-slate-500">({filteredModalCases.length > 0 ? Math.round((negCount / filteredModalCases.length) * 100) : 0}%)</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Search and Sentiment Filter Toolbar */}
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 pt-1">
+                  <div className="relative w-full sm:w-80">
+                    <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      placeholder="Search comments, survey ID..."
+                      value={caseModalSearch}
+                      onChange={e => setCaseModalSearch(e.target.value)}
+                      className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-slate-900"
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-1.5 w-full sm:w-auto overflow-x-auto">
+                    {(['ALL', 'POSITIVE', 'NEGATIVE', 'NEUTRAL'] as const).map(sent => (
+                      <button
+                        key={sent}
+                        onClick={() => setCaseModalSentiment(sent)}
+                        className={`px-3 py-1 rounded-lg text-xs font-bold transition whitespace-nowrap ${
+                          caseModalSentiment === sent
+                            ? 'bg-slate-900 text-white shadow-2xs'
+                            : 'bg-white text-slate-600 hover:bg-slate-200/70 border border-slate-200'
+                        }`}
+                      >
+                        {sent === 'ALL' ? 'All Phrases' : sent}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Case Cards Verbatim List */}
+              <div className="flex-1 min-h-0 p-4 sm:p-6 overflow-y-auto space-y-3 bg-slate-100/60">
+                <div className="flex items-center justify-between text-xs font-semibold text-slate-500 pb-1">
+                  <span>
+                    Showing {filteredModalCases.length} {filteredModalCases.length === 1 ? 'phrase' : 'phrases'}
+                    {filteredModalCases.length !== allMatchedCases.length ? ` (filtered from ${allMatchedCases.length})` : ''}
+                  </span>
+                  {(caseModalSearch.trim() || caseModalSentiment !== 'ALL') && (
+                    <button
+                      onClick={() => {
+                        setCaseModalSearch('');
+                        setCaseModalSentiment('ALL');
+                      }}
+                      className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 hover:underline"
+                    >
+                      Reset filters
+                    </button>
+                  )}
+                </div>
+                {filteredModalCases.length > 0 ? (
+                  filteredModalCases.map(c => {
+                    const isPos = c.sentiment === 'POSITIVE' || c.sentiment === 'STRONGLY_POSITIVE';
+                    const isNeg = c.sentiment === 'NEGATIVE';
+
+                    return (
+                      <div
+                        key={c.id}
+                        className="p-4 rounded-xl border border-slate-200 bg-white shadow-2xs hover:shadow-sm transition space-y-2.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            {/* Survey ID with Copy */}
+                            <button
+                              onClick={() => handleCopySurveyId(c.surveyId)}
+                              title="Click to copy Survey ID"
+                              className="group inline-flex items-center gap-1 font-mono text-xs font-bold text-slate-700 bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 px-2 py-0.5 rounded border border-slate-200 transition"
+                            >
+                              <span>{c.surveyId}</span>
+                              {copiedSurveyId === c.surveyId ? (
+                                <Check className="w-3 h-3 text-emerald-600" />
+                              ) : (
+                                <Copy className="w-3 h-3 text-slate-400 group-hover:text-indigo-600" />
+                              )}
+                            </button>
+
+                            {/* Score Pill */}
+                            <span className={`text-xs font-black px-2 py-0.5 rounded ${
+                              c.mainScore >= 9
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : c.mainScore >= 7
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-red-100 text-red-800'
+                            }`}>
+                              Score: {c.mainScore}/10
+                            </span>
+
+                            {/* Sentiment Badge */}
+                            <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
+                              isPos
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : isNeg
+                                ? 'bg-red-100 text-red-800'
+                                : 'bg-slate-100 text-slate-700'
+                            }`}>
+                              {c.sentiment}
+                            </span>
+                          </div>
+
+                          <div className="text-[11px] text-slate-400 font-medium">
+                            {c.countryUnit || 'Cambodia (PNH)'}
+                          </div>
+                        </div>
+
+                        {/* Customer Full Comment */}
+                        <div className="text-sm text-slate-900 bg-slate-50/80 p-3 rounded-lg border border-slate-200/70 leading-relaxed whitespace-pre-wrap break-words">
+                          {(() => {
+                            const full = c.comment || c.phrase || '';
+                            const at = c.phrase ? full.toLowerCase().indexOf(c.phrase.toLowerCase()) : -1;
+                            if (at < 0) return full;
+                            return (<>
+                              {full.slice(0, at)}
+                              <mark className="bg-amber-100 text-slate-900 font-semibold rounded px-0.5">{full.slice(at, at + c.phrase.length)}</mark>
+                              {full.slice(at + c.phrase.length)}
+                            </>);
+                          })()}
+                        </div>
+
+                        {/* AI Phrase & Topic Meta */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
+                          <div className="flex items-center gap-1.5 text-slate-500">
+                            <span className="font-semibold text-slate-700">Classified Phrase:</span>
+                            <span className={`px-2 py-0.5 rounded font-bold ${
+                              isPos ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-red-50 text-red-800 border border-red-200'
+                            }`}>
+                              "{c.phrase}"
+                            </span>
+                          </div>
+
+                          <div className="text-slate-500 font-semibold flex items-center gap-1">
+                            <span>Theme:</span>
+                            <span className="text-slate-800 font-bold">{c.topicTheme}</span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <div className="text-center py-10 bg-white rounded-xl border border-dashed border-slate-300">
+                    <p className="text-xs text-slate-500">
+                      No matching phrases found for "{caseModalSearch}" under {caseModalSentiment} filter.
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {/* Modal Footer */}
+              <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
+                <button
+                  onClick={() => {
+                    setSelectedParentTopic(topic);
+                    setSelectedSentiment(isPositiveType ? 'POSITIVE' : 'NEGATIVE');
+                    setActiveTab('top_bottom');
+                    setSelectedHighlightDetail(null);
+                  }}
+                  className="text-xs font-bold text-indigo-600 hover:text-indigo-800 hover:underline flex items-center gap-1"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  View all in Raw Dataset Explorer
+                </button>
+
+                <button
+                  onClick={() => {
+                    setSelectedHighlightDetail(null);
+                    setCaseModalSearch('');
+                    setCaseModalSentiment('ALL');
+                  }}
+                  className="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition shadow-xs"
+                >
+                  Done
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+  })(), (document.fullscreenElement as HTMLElement | null) ?? document.body) : null;
+
+  if (slideOnly) return <>{icccSlide}{highlightModal}</>;
 
   return (
     <div className="min-h-screen bg-slate-100 flex flex-col font-sans">
@@ -2519,327 +2844,7 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
       })()}
 
       {/* CASE DETAIL & VERBATIM EXPLORER MODAL (WHEN USER CLICKS ON ANY HIGHLIGHT PHRASE) */}
-      {selectedHighlightDetail && (() => {
-        const { topic, aspect, summary, type, parentTopic, fullTopicName } = selectedHighlightDetail;
-        const allMatchedCases = getMatchingCasesForAspect(topic, aspect, summary, parentTopic, fullTopicName);
-
-        // Filter inside modal
-        const filteredModalCases = allMatchedCases.filter(c => {
-          if (caseModalSentiment !== 'ALL') {
-            if (caseModalSentiment === 'POSITIVE' && c.sentiment !== 'POSITIVE' && c.sentiment !== 'STRONGLY_POSITIVE') return false;
-            if (caseModalSentiment === 'NEGATIVE' && c.sentiment !== 'NEGATIVE') return false;
-            if (caseModalSentiment === 'NEUTRAL' && c.sentiment !== 'NEUTRAL' && c.sentiment !== 'NO_OPINION') return false;
-          }
-          if (caseModalSearch.trim()) {
-            const q = caseModalSearch.toLowerCase();
-            return (
-              c.surveyId.toLowerCase().includes(q) ||
-              c.comment.toLowerCase().includes(q) ||
-              c.phrase.toLowerCase().includes(q) ||
-              c.topicTheme.toLowerCase().includes(q)
-            );
-          }
-          return true;
-        });
-
-        const posCount = filteredModalCases.filter(c => c.sentiment === 'POSITIVE' || c.sentiment === 'STRONGLY_POSITIVE').length;
-        const negCount = filteredModalCases.filter(c => c.sentiment === 'NEGATIVE').length;
-        const avgScore = filteredModalCases.length > 0
-          ? (filteredModalCases.reduce((acc, c) => acc + c.mainScore, 0) / filteredModalCases.length).toFixed(1)
-          : 'N/A';
-
-        const isPositiveType = type === 'top';
-
-        return (
-          <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-            <div className="bg-white rounded-2xl max-w-4xl w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col h-[92vh] animate-in fade-in zoom-in-95 duration-200">
-              
-              {/* Modal Header */}
-              <div className={`px-6 py-4 border-b flex items-center justify-between ${
-                isPositiveType ? 'bg-emerald-50/70 border-emerald-200' : 'bg-red-50/70 border-red-200'
-              }`}>
-                <div className="flex items-center gap-3">
-                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
-                    isPositiveType ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white'
-                  }`}>
-                    <MessageSquare className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full border ${
-                        isPositiveType
-                          ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                          : 'bg-red-100 text-red-800 border-red-300'
-                      }`}>
-                        {isPositiveType ? 'Top Driver Topic' : 'Friction Area Topic'}
-                      </span>
-                      <span className="text-xs font-bold text-slate-500">{topic}</span>
-                    </div>
-                    <h3 className="text-base font-black text-slate-900 mt-0.5 flex items-center gap-2">
-                      <span>{aspect}</span>
-                    </h3>
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => {
-                    setSelectedHighlightDetail(null);
-                    setCaseModalSearch('');
-                    setCaseModalSentiment('ALL');
-                  }}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              {/* Summary Banner & Stats */}
-              <div className="shrink-0 px-4 sm:px-6 py-3 bg-slate-50 border-b border-slate-200 space-y-3">
-                <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
-                  <div className="flex items-center justify-between mb-1">
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      Executive Summary Highlight (Multi-Survey Synthesis)
-                    </div>
-                    {selectedHighlightDetail.impactScore !== undefined && (
-                      <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded border ${
-                        isPositiveType
-                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                          : 'bg-red-50 text-red-800 border-red-200'
-                      }`}>
-                        {isPositiveType ? `+${selectedHighlightDetail.impactScore.toFixed(1)} Impact` : `${selectedHighlightDetail.impactScore.toFixed(1)} Impact`}
-                        {' • '}
-                        {filteredModalCases.length !== allMatchedCases.length
-                          ? `${filteredModalCases.length} of ${allMatchedCases.length} phrases`
-                          : `${allMatchedCases.length} ${allMatchedCases.length === 1 ? 'phrase' : 'phrases'}`}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-slate-800 font-semibold leading-relaxed">
-                    {summary}
-                  </p>
-                </div>
-
-                {/* Metrics Row */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-bold text-slate-400 uppercase">Phrase & Survey Count</span>
-                      {selectedHighlightDetail.benchmarkCount && selectedHighlightDetail.benchmarkCount !== allMatchedCases.length ? (
-                        <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200" title="Medallia Executive Benchmark Target">
-                          Benchmark: {selectedHighlightDetail.benchmarkCount}
-                        </span>
-                      ) : (
-                        <span className="text-[9px] font-semibold text-slate-400">
-                          Active Filter
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-lg font-black text-slate-900 mt-0.5 flex items-baseline gap-1.5">
-                      <span>{new Set(filteredModalCases.map(c => c.surveyId)).size} surveys</span>
-                      <span className="text-xs font-semibold text-slate-500">
-                        ({filteredModalCases.length} {filteredModalCases.length === 1 ? 'phrase' : 'phrases'})
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase">Avg Rating Score</span>
-                    <div className="text-lg font-black text-slate-900 mt-0.5">
-                      {avgScore} <span className="text-xs font-normal text-slate-500">/ 10</span>
-                    </div>
-                  </div>
-
-                  <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
-                    <span className="text-[10px] font-bold text-emerald-600 uppercase">Positive Sentiment</span>
-                    <div className="text-lg font-black text-emerald-600 mt-0.5">
-                      {posCount} <span className="text-xs font-semibold text-slate-500">({filteredModalCases.length > 0 ? Math.round((posCount / filteredModalCases.length) * 100) : 0}%)</span>
-                    </div>
-                  </div>
-
-                  <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
-                    <span className="text-[10px] font-bold text-red-600 uppercase">Negative Sentiment</span>
-                    <div className="text-lg font-black text-red-600 mt-0.5">
-                      {negCount} <span className="text-xs font-semibold text-slate-500">({filteredModalCases.length > 0 ? Math.round((negCount / filteredModalCases.length) * 100) : 0}%)</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Search and Sentiment Filter Toolbar */}
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 pt-1">
-                  <div className="relative w-full sm:w-80">
-                    <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                    <input
-                      type="text"
-                      placeholder="Search comments, survey ID..."
-                      value={caseModalSearch}
-                      onChange={e => setCaseModalSearch(e.target.value)}
-                      className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-slate-900"
-                    />
-                  </div>
-
-                  <div className="flex items-center gap-1.5 w-full sm:w-auto overflow-x-auto">
-                    {(['ALL', 'POSITIVE', 'NEGATIVE', 'NEUTRAL'] as const).map(sent => (
-                      <button
-                        key={sent}
-                        onClick={() => setCaseModalSentiment(sent)}
-                        className={`px-3 py-1 rounded-lg text-xs font-bold transition whitespace-nowrap ${
-                          caseModalSentiment === sent
-                            ? 'bg-slate-900 text-white shadow-2xs'
-                            : 'bg-white text-slate-600 hover:bg-slate-200/70 border border-slate-200'
-                        }`}
-                      >
-                        {sent === 'ALL' ? 'All Phrases' : sent}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {/* Case Cards Verbatim List */}
-              <div className="flex-1 min-h-0 p-4 sm:p-6 overflow-y-auto space-y-3 bg-slate-100/60">
-                <div className="flex items-center justify-between text-xs font-semibold text-slate-500 pb-1">
-                  <span>
-                    Showing {filteredModalCases.length} {filteredModalCases.length === 1 ? 'phrase' : 'phrases'}
-                    {filteredModalCases.length !== allMatchedCases.length ? ` (filtered from ${allMatchedCases.length})` : ''}
-                  </span>
-                  {(caseModalSearch.trim() || caseModalSentiment !== 'ALL') && (
-                    <button
-                      onClick={() => {
-                        setCaseModalSearch('');
-                        setCaseModalSentiment('ALL');
-                      }}
-                      className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 hover:underline"
-                    >
-                      Reset filters
-                    </button>
-                  )}
-                </div>
-                {filteredModalCases.length > 0 ? (
-                  filteredModalCases.map(c => {
-                    const isPos = c.sentiment === 'POSITIVE' || c.sentiment === 'STRONGLY_POSITIVE';
-                    const isNeg = c.sentiment === 'NEGATIVE';
-
-                    return (
-                      <div
-                        key={c.id}
-                        className="p-4 rounded-xl border border-slate-200 bg-white shadow-2xs hover:shadow-sm transition space-y-2.5"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            {/* Survey ID with Copy */}
-                            <button
-                              onClick={() => handleCopySurveyId(c.surveyId)}
-                              title="Click to copy Survey ID"
-                              className="group inline-flex items-center gap-1 font-mono text-xs font-bold text-slate-700 bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 px-2 py-0.5 rounded border border-slate-200 transition"
-                            >
-                              <span>{c.surveyId}</span>
-                              {copiedSurveyId === c.surveyId ? (
-                                <Check className="w-3 h-3 text-emerald-600" />
-                              ) : (
-                                <Copy className="w-3 h-3 text-slate-400 group-hover:text-indigo-600" />
-                              )}
-                            </button>
-
-                            {/* Score Pill */}
-                            <span className={`text-xs font-black px-2 py-0.5 rounded ${
-                              c.mainScore >= 9
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : c.mainScore >= 7
-                                ? 'bg-amber-100 text-amber-800'
-                                : 'bg-red-100 text-red-800'
-                            }`}>
-                              Score: {c.mainScore}/10
-                            </span>
-
-                            {/* Sentiment Badge */}
-                            <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
-                              isPos
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : isNeg
-                                ? 'bg-red-100 text-red-800'
-                                : 'bg-slate-100 text-slate-700'
-                            }`}>
-                              {c.sentiment}
-                            </span>
-                          </div>
-
-                          <div className="text-[11px] text-slate-400 font-medium">
-                            {c.countryUnit || 'Cambodia (PNH)'}
-                          </div>
-                        </div>
-
-                        {/* Customer Full Comment */}
-                        <div className="text-sm text-slate-900 bg-slate-50/80 p-3 rounded-lg border border-slate-200/70 leading-relaxed whitespace-pre-wrap break-words">
-                          {(() => {
-                            const full = c.comment || c.phrase || '';
-                            const at = c.phrase ? full.toLowerCase().indexOf(c.phrase.toLowerCase()) : -1;
-                            if (at < 0) return full;
-                            return (<>
-                              {full.slice(0, at)}
-                              <mark className="bg-amber-100 text-slate-900 font-semibold rounded px-0.5">{full.slice(at, at + c.phrase.length)}</mark>
-                              {full.slice(at + c.phrase.length)}
-                            </>);
-                          })()}
-                        </div>
-
-                        {/* AI Phrase & Topic Meta */}
-                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
-                          <div className="flex items-center gap-1.5 text-slate-500">
-                            <span className="font-semibold text-slate-700">Classified Phrase:</span>
-                            <span className={`px-2 py-0.5 rounded font-bold ${
-                              isPos ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-red-50 text-red-800 border border-red-200'
-                            }`}>
-                              "{c.phrase}"
-                            </span>
-                          </div>
-
-                          <div className="text-slate-500 font-semibold flex items-center gap-1">
-                            <span>Theme:</span>
-                            <span className="text-slate-800 font-bold">{c.topicTheme}</span>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })
-                ) : (
-                  <div className="text-center py-10 bg-white rounded-xl border border-dashed border-slate-300">
-                    <p className="text-xs text-slate-500">
-                      No matching phrases found for "{caseModalSearch}" under {caseModalSentiment} filter.
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              {/* Modal Footer */}
-              <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
-                <button
-                  onClick={() => {
-                    setSelectedParentTopic(topic);
-                    setSelectedSentiment(isPositiveType ? 'POSITIVE' : 'NEGATIVE');
-                    setActiveTab('top_bottom');
-                    setSelectedHighlightDetail(null);
-                  }}
-                  className="text-xs font-bold text-indigo-600 hover:text-indigo-800 hover:underline flex items-center gap-1"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  View all in Raw Dataset Explorer
-                </button>
-
-                <button
-                  onClick={() => {
-                    setSelectedHighlightDetail(null);
-                    setCaseModalSearch('');
-                    setCaseModalSentiment('ALL');
-                  }}
-                  className="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition shadow-xs"
-                >
-                  Done
-                </button>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
+      {highlightModal}
     </div>
   );
 };
