@@ -1,4 +1,5 @@
 import type { WorkBook } from 'xlsx';
+import { DRIVER_NAMES } from '../data/drivers';
 
 type XlsxModule = typeof import('xlsx');
 /** The spreadsheet library is large, so it is downloaded only when someone exports. */
@@ -53,6 +54,8 @@ function mapRecordToRow(r: VoCRecord) {
     'Likelihood (NPS)': r.likelihood,
     'NPS Category': r.category,
     'Ease Of Use': r.easeOfUse ?? '',
+    // Key driver scores (only the ones this survey answered), so a backup restores them
+    ...Object.fromEntries(DRIVER_NAMES.filter(d => typeof r.drivers?.[d] === 'number').map(d => [d, r.drivers![d]])),
     'Primary Customer Comment (Combined)': r.comment,
     'Custom Summary': r.customSummary || '',
     'Action Summary': r.actionSummary || '',

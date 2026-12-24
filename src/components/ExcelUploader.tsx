@@ -5,6 +5,7 @@ import { VoCRecord, ActionOwner, VoCComment, TimelineEvent, CaseStage } from '..
 import { parseActionDetails, inferStatus, statusFromLog, getNPSCategory, classifyTopic, analyzeSentiment, formatTargetDeadline } from '../utils/parser';
 import { mergeUploadedRecord, normaliseStatus, CASE_STAGES } from '../data/caseWork';
 import { exportMasterExcelWorkbook } from '../utils/excelDatabase';
+import { readDriverScores } from '../data/drivers';
 import { fetchVoCRecords, fetchTopicRecords, replaceTopicRecords } from '../data/surveyStore';
 import { isTopicFile, topicRowsToRecords, mergeTopicRecords, countLinked } from '../data/topicImport';
 
@@ -529,6 +530,7 @@ export default function ExcelUploader({ onRecordsLoaded, onAppendRecords, curren
             momentOfTruthName: momentOfTruthNameVal ? String(momentOfTruthNameVal).trim() : undefined,
             transactionName,
             easeOfUse,
+            drivers: readDriverScores(row),
             responseDate: parseExcelDate(responseDateVal),
             creationDate: parseExcelDate(creationDateVal),
             customerName: customerNameVal ? String(customerNameVal).trim() : undefined,
