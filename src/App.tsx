@@ -32,6 +32,7 @@ import { fetchVoCRecords, saveVoCRecord, batchSaveVoCRecords, appendVoCRecords, 
 import { clearLegacySharedStorage, getUserNotificationsStorageKey, getUserDashboardDatesKey } from './data/storageKeys';
 import { DateWindow, readDateWindow, resolveDateWindow } from './data/caseWork';
 import { CaseWork, applyCaseWork, caseWorkToSync, fetchCaseWork, saveCaseWorkMany } from './data/caseWorkCloud';
+import { recordWithoutOrgTag } from './utils/orgTag';
 import { healRecordTimeline, facilityOf, FACILITY_CHIPS, getCleanSurveyId } from './utils/parser';
 import { parseRoute, routePath, routeTitle, Route, OverviewSection, AnalyticsTab, CaseView } from './utils/routes';
 import { exportMasterExcelWorkbook } from './utils/excelDatabase';
@@ -157,8 +158,8 @@ export default function App() {
   /** Puts the saved case work back on surveys (unless the file is our own backup). */
   const withCaseWork = (recs: VoCRecord[]): VoCRecord[] => {
     const { map } = caseWorkRef.current;
-    if (map.size === 0) return recs;
-    return recs.map(r => applyCaseWork(r, map.get(String(r.id))));
+    if (map.size === 0) return recs.map(recordWithoutOrgTag);
+    return recs.map(r => recordWithoutOrgTag(applyCaseWork(r, map.get(String(r.id)))));
   };
 
   /** Saves to the cloud any case work that isn't there yet or changed. */
@@ -588,7 +589,7 @@ export default function App() {
       setDbError(null);
       const cloudOk = await ensureCaseWork(uid);
       // One local transaction: all new records saved, or the old data stays.
-      const saved = await batchSaveVoCRecords(uid, isBackup ? newRecords : withCaseWork(newRecords));
+      const saved = await batchSaveVoCRecords(uid, isBackup ? newRecords.map(recordWithoutOrgTag) : withCaseWork(newRecords));
       setRecords(saved);
       afterUploadSync(uid, saved, cloudOk);
     } catch (e) {
@@ -608,7 +609,7 @@ export default function App() {
       setLoadingDb(true);
       setDbError(null);
       const cloudOk = await ensureCaseWork(uid);
-      const combined = await appendVoCRecords(uid, isBackup ? newRecords : withCaseWork(newRecords));
+      const combined = await appendVoCRecords(uid, isBackup ? newRecords.map(recordWithoutOrgTag) : withCaseWork(newRecords));
       setRecords(combined);
       afterUploadSync(uid, combined, cloudOk);
     } catch (e) {

@@ -6,6 +6,7 @@
 // Keep the two in step when one changes.
 
 import React from 'react';
+import { withoutOrgTag } from '../utils/orgTag';
 import type { VoCRecord } from '../types';
 import { keyActions } from '../utils/keyActions';
 import { getCleanSurveyId, formatTargetDeadline, getFollowUpTag } from '../utils/parser';
@@ -104,7 +105,7 @@ const VocMatrixSlide: React.FC<{ record: VoCRecord }> = ({ record }) => {
 
             {/* PIC */}
             <div className="flex items-center justify-center p-2 text-center text-[12px] font-bold text-slate-900">
-              {record.owner ? <span>{record.owner}<br />(DHL KH)</span> : <span className="text-slate-400 font-semibold">Unassigned</span>}
+              {record.owner ? <span>{withoutOrgTag(record.owner)}</span> : <span className="text-slate-400 font-semibold">Unassigned</span>}
             </div>
 
             {/* Status */}

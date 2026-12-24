@@ -7,6 +7,8 @@ import DriverScores from './DriverScores';
 import PowerBiMirror from './PowerBiMirror';
 import { TextAnalyticsDashboard } from './TextAnalyticsDashboard';
 import VocMatrixSlide from './VocMatrixSlide';
+import TimelineLogReference from './TimelineLogReference';
+import { healRecordTimeline } from '../utils/parser';
 import FitToScreen from './FitToScreen';
 import PresentCasePicker from './PresentCasePicker';
 import { getUserPresentationKey } from '../data/storageKeys';
@@ -308,7 +310,7 @@ export default function PresentationMode({ records, allRecords, userId, currentU
             <div className="max-w-[1400px] mx-auto"><DriverScores records={pageRecords} /></div>
           </div>
         ) : (
-        <FitToScreen key={index} scroll={slide.kind === 'topics'}>
+        <FitToScreen key={index} scroll={slide.kind === 'topics' || (slide.kind === 'case' && slide.caseCount > 0)}>
           {slide.kind === 'summary' && (
             <ExecutiveOverview records={summaryRecords} allRecords={allRecords} historyRecords={records} currentUser={currentUser} section="trends" presenting />
           )}
@@ -317,7 +319,10 @@ export default function PresentationMode({ records, allRecords, userId, currentU
           {slide.kind === 'topics' && <TextAnalyticsDashboard userId={userId} vocRecords={pageRecords} period={{ from, to }} slideOnly />}
           {slide.kind === 'case' && (
             slide.caseCount > 0 ? (
-              <VocMatrixSlide key={slide.record.id} record={slide.record} />
+              <>
+                <VocMatrixSlide key={slide.record.id} record={slide.record} />
+                <TimelineLogReference events={healRecordTimeline(slide.record).timeline || []} className="mt-4" />
+              </>
             ) : (
               <p className="bg-white border border-slate-200 rounded-xl p-10 text-center text-slate-600">
                 No cases ticked yet. Use Cases at the top to tick the cases to present.
