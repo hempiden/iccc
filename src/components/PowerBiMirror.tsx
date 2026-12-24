@@ -10,10 +10,12 @@ import { getSurveyUrl, getCleanSurveyId, getSurveyIdSuffix, formatTargetDeadline
 import { exportFilteredExcelWorkbook, exportFilteredCSV } from '../utils/excelDatabase';
 import { exportVoCToPowerPoint, exportExecutiveSummarySlideToPowerPoint } from '../utils/pptxExport';
 import { motion, AnimatePresence } from 'motion/react';
+import CaseKanban from './CaseKanban';
 
 interface PowerBiMirrorProps {
   records: VoCRecord[];
   onSelectRecord: (record: VoCRecord) => void;
+  onUpdateRecord?: (record: VoCRecord) => void;
   onDeleteRecords?: (ids: string[]) => Promise<void>;
   presentationMode?: boolean;
   onTogglePresentationMode?: (val: boolean) => void;
@@ -123,6 +125,7 @@ const getYearAndWeekFromDate = (dateStr?: string): { year: number; week: number;
 export default function PowerBiMirror({ 
   records, 
   onSelectRecord,
+  onUpdateRecord,
   onDeleteRecords,
   presentationMode: presentationModeProp,
   onTogglePresentationMode,
@@ -134,6 +137,18 @@ export default function PowerBiMirror({
 }: PowerBiMirrorProps) {
   // --- States for Dropdown Filters ---
   const [responseFeed, setResponseFeed] = useState<'All' | 'Detractor' | 'Passive' | 'Promoter'>('All');
+  // List or board, remembered per signed-in user on this computer.
+  const viewKey = `dhl_voc_case_view_${currentUser?.id || 'guest'}`;
+  const [caseView, setCaseView] = useState<'list' | 'board'>(() =>
+    typeof window !== 'undefined' && window.localStorage.getItem(viewKey) === 'board' ? 'board' : 'list'
+  );
+  useEffect(() => {
+    setCaseView(window.localStorage.getItem(viewKey) === 'board' ? 'board' : 'list');
+  }, [viewKey]);
+  const chooseView = (v: 'list' | 'board') => {
+    setCaseView(v);
+    try { window.localStorage.setItem(viewKey, v); } catch { /* storage full or blocked */ }
+  };
   const [npsCategory, setNpsCategory] = useState<'All' | 'Detractor' | 'Passive' | 'Promoter'>('All');
   const [showWeekDropdown, setShowWeekDropdown] = useState(false);
   const [showFeedDropdown, setShowFeedDropdown] = useState(false);
@@ -902,6 +917,19 @@ export default function PowerBiMirror({
               <List className="w-4 h-4 text-slate-500 shrink-0" aria-hidden />
               What did customers say, and what did we do?
             </h2>
+            <div className="mt-2 inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5" role="group" aria-label="View">
+              {(['list', 'board'] as const).map(v => (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={caseView === v}
+                  onClick={() => chooseView(v)}
+                  className={`px-3 py-1 text-[11px] font-semibold rounded ${caseView === v ? 'bg-white text-slate-900 shadow-2xs border border-slate-200' : 'text-slate-500 hover:text-slate-800'}`}
+                >
+                  {v === 'list' ? 'List' : 'Board'}
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* Active chart filters indicator */}
@@ -1121,6 +1149,15 @@ export default function PowerBiMirror({
           </div>
         )}
 
+        {caseView === 'board' ? (
+          <CaseKanban
+            records={filteredTableRecords.map(r => records.find(o => o.id === r.id) || r)}
+            canEdit={!!currentUser && !!onUpdateRecord}
+            onUpdateRecord={r => onUpdateRecord?.(r)}
+            onOpenRecord={r => onSelectRecord(r)}
+          />
+        ) : (
+         <>
          {/* Table layout container */}
         <div className="overflow-x-auto border border-slate-200 rounded-lg">
           <table className="w-full border-collapse text-left text-xs text-slate-600 font-sans select-text">
@@ -1467,6 +1504,8 @@ export default function PowerBiMirror({
 
           </table>
         </div>
+         </>
+        )}
 
         {/* Table Footer Stats */}
         <p className="text-xs text-slate-500 pt-3">

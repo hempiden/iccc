@@ -1,3 +1,5 @@
+export type CaseStage = 'new' | 'assigned' | 'escalated' | 'facility' | 'action' | 'closed' | 'summary';
+
 export interface TimelineEvent {
   timestamp: string;
   action: string;
@@ -43,6 +45,8 @@ export interface VoCRecord {
   comments?: VoCComment[]; // In-system comment/followup conversation
   owner: string; // Follow-up owner
   status: 'New' | 'In Progress' | 'Completed'; // Case Status derived or parsed
+  stage?: CaseStage; // Board column the team moved this survey to (kept per user + survey)
+  stageUpdatedAt?: string; // ISO time of the last board move
   interaction?: string; // Interaction ID (e.g., PNHGTW)
   followUpComments?: string; // Additional comments column
   deadline?: string;
