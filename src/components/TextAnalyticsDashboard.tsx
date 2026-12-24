@@ -59,6 +59,8 @@ import {
   syncTopicRecordsWithVoCLookup
 } from '../utils/vocDateLookup';
 import { exportTextAnalyticsToPowerPoint } from '../utils/textAnalyticsPptx';
+import { ImpactDivergingChart, toImpactBars } from './charts/ImpactDivergingChart';
+import { keyThemes } from '../utils/keyThemes';
 import { fetchTopicRecords, replaceTopicRecords, fetchTopicHighlights, saveTopicHighlights } from '../data/surveyStore';
 import { getUserTopicStorageKey, getUserHighlightsStorageKey, getUserDateFilterKey } from '../data/storageKeys';
 import * as XLSX from 'xlsx';
@@ -761,7 +763,9 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
         fullTopicName: t.name,
         parentTopic: parentLabel,
         impactScore: t.impactScore,
-        subTopicHighlights
+        subTopicHighlights,
+        themes: keyThemes(getMatchingCasesForAspect(topicLabel, topicLabel, undefined, parentLabel, t.name), 'positive'),
+        responses: t.volume
       };
     });
   }, [analytics.topSubTopics, highlights.top3, isAllTime, filteredRecords]);
@@ -863,7 +867,9 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
         fullTopicName: t.name,
         parentTopic: parentLabel,
         impactScore: t.impactScore,
-        subTopicHighlights
+        subTopicHighlights,
+        themes: keyThemes(getMatchingCasesForAspect(topicLabel, topicLabel, undefined, parentLabel, t.name), 'negative'),
+        responses: t.volume
       };
     });
   }, [analytics.bottomSubTopics, highlights.bottom3, showAllChartFrictionTopics, isAllTime, filteredRecords]);
@@ -929,15 +935,27 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
           overallPosPercent: analytics.overallPosPercent,
           overallNegPercent: analytics.overallNegPercent,
           overallNeutralPercent: analytics.overallNeutralPercent,
-          overallMixedPercent: analytics.overallMixedPercent
+          overallMixedPercent: analytics.overallMixedPercent,
+          totalPos: analytics.totalPos,
+          totalNeg: analytics.totalNeg,
+          totalMix: analytics.totalMix,
+          totalNeu: analytics.totalNeu
         },
         {
           top3: effectiveTopHighlights.map(eh => ({
             topic: eh.topic,
+            parentTopic: eh.parentTopic,
+            impactScore: eh.impactScore,
+            themes: eh.themes,
+            responses: eh.responses,
             subTopicHighlights: eh.subTopicHighlights
           })),
           bottom3: effectiveBottomHighlights.map(eh => ({
             topic: eh.topic,
+            parentTopic: eh.parentTopic,
+            impactScore: eh.impactScore,
+            themes: eh.themes,
+            responses: eh.responses,
             subTopicHighlights: eh.subTopicHighlights
           }))
         },
@@ -1986,34 +2004,14 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
                   Executive Bi-Monthly Template
                 </span>
                 <h2 className="text-xl font-bold text-slate-900">
-                  ICCC+ - Top and Bottom Topics Slide (Printscreen 3)
+                  ICCC+ Top and Bottom Topics
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Replicates the exact layout with Top/Bottom charts, KPI percentages, and structured key highlight summary cards.
+                  Impact on NPS, sentiment, and the words customers repeat most. The download matches this slide.
                 </p>
               </div>
 
               <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setIsEditingHighlights(!isEditingHighlights)}
-                  className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition"
-                >
-                  <Edit3 className="w-3.5 h-3.5" />
-                  {isEditingHighlights ? 'Done Editing' : 'Edit Highlight Texts'}
-                </button>
-
-                <button
-                  onClick={() => {
-                    const fresh = getDefaultTopicHighlights();
-                    saveHighlights(fresh);
-                  }}
-                  className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition"
-                  title="Reset highlights to default calibrated topics matching the chart"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  Reset Highlights
-                </button>
-
                 <button
                   onClick={() => handleExportPPTX('iccc')}
                   className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-bold bg-red-600 hover:bg-red-700 text-white shadow transition"
@@ -2060,451 +2058,104 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
                 </div>
               </div>
 
-              {/* Upper Section: Mini Bar Chart & Right KPI Callout */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-                {/* Left Mini Charts */}
-                <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* Top Topics Chart */}
-                  <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 shadow-2xs">
-                    <div className="text-xs font-bold text-emerald-800 mb-2 flex items-center justify-between">
-                      <span className="flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                        Top Topics Impact
-                      </span>
-                      <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full border border-emerald-200">+Impact Driver</span>
-                    </div>
-                    <div className="grid grid-cols-4 gap-2 pt-2 pb-1 border-b border-slate-200">
-                      {analytics.topSubTopics.slice(0, 4).map(t => {
-                        const hPct = Math.min(100, Math.max(25, (t.impactScore / 7.8) * 100));
-                        const label = t.subTopic || t.name.replace(/^.*-\s*/, '');
-                        return (
-                          <div key={t.name} className="flex flex-col items-center group">
-                            {/* Score Number and Case Count above bar */}
-                            <div className="flex flex-col items-center mb-1">
-                              <span className="text-[11px] font-extrabold text-emerald-700 leading-none">
-                                +{t.impactScore.toFixed(1)}
-                              </span>
-                              <span
-                                className="text-[8px] font-extrabold text-emerald-800/80 bg-emerald-100/90 px-1.5 py-0.5 rounded-full mt-0.5"
-                                title={`${t.volume} survey ${t.volume === 1 ? 'response' : 'responses'} mention this topic`}
-                              >
-                                {t.volume} {t.volume === 1 ? 'response' : 'responses'}
-                              </span>
-                            </div>
-                            {/* Bar container */}
-                            <div className="h-16 w-full flex items-end justify-center px-1">
-                              <div
-                                style={{ height: `${hPct}%` }}
-                                className="w-full bg-emerald-500 rounded-t-sm group-hover:bg-emerald-600 transition-all duration-300 shadow-2xs"
-                              />
-                            </div>
-                            {/* Topic Name */}
-                            <span className="text-[9px] text-slate-600 font-medium text-center line-clamp-2 leading-tight mt-1.5 h-6 flex items-center justify-center" title={t.name}>
-                              {label}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
+              {/* Upper Section: one impact chart on a shared scale + sentiment KPIs */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+                <div className="lg:col-span-8 bg-white p-5 rounded-xl border border-slate-200">
+                  <div className="flex items-baseline justify-between gap-3 mb-2">
+                    <h3 className="text-sm font-bold text-slate-900">Which topics raise and lower NPS</h3>
+                    <span className="text-[11px] text-slate-500">Top 4 and bottom 4 sub-topics</span>
                   </div>
-
-                  {/* Bottom Topics Chart */}
-                  <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 shadow-2xs">
-                    <div className="text-xs font-bold text-red-800 mb-2 flex items-center justify-between">
-                      <span className="flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-red-500"></span>
-                        Bottom Topics Impact
-                      </span>
-                      <span className="text-[10px] font-bold text-red-700 bg-red-100 px-2 py-0.5 rounded-full border border-red-200">-Impact Friction</span>
-                    </div>
-                    <div className="grid grid-cols-4 gap-2 pt-2 pb-1 border-b border-slate-200">
-                      {analytics.bottomSubTopics.slice(0, 4).map(t => {
-                        const hPct = Math.min(100, Math.max(25, (Math.abs(t.impactScore) / 4.7) * 100));
-                        const label = t.subTopic || t.name.replace(/^.*-\s*/, '');
-                        return (
-                          <div key={t.name} className="flex flex-col items-center group">
-                            {/* Score Number and Case Count above bar */}
-                            <div className="flex flex-col items-center mb-1">
-                              <span className="text-[11px] font-extrabold text-red-700 leading-none">
-                                {t.impactScore.toFixed(1)}
-                              </span>
-                              <span
-                                className="text-[8px] font-extrabold text-red-800/80 bg-red-100/90 px-1.5 py-0.5 rounded-full mt-0.5"
-                                title={`${t.volume} survey ${t.volume === 1 ? 'response' : 'responses'} mention this topic`}
-                              >
-                                {t.volume} {t.volume === 1 ? 'response' : 'responses'}
-                              </span>
-                            </div>
-                            {/* Bar container */}
-                            <div className="h-16 w-full flex items-end justify-center px-1">
-                              <div
-                                style={{ height: `${hPct}%` }}
-                                className="w-full bg-red-500 rounded-t-sm group-hover:bg-red-600 transition-all duration-300 shadow-2xs"
-                              />
-                            </div>
-                            {/* Topic Name */}
-                            <span className="text-[9px] text-slate-600 font-medium text-center line-clamp-2 leading-tight mt-1.5 h-6 flex items-center justify-center" title={t.name}>
-                              {label}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
+                  <ImpactDivergingChart
+                    top={toImpactBars(analytics.topSubTopics.slice(0, 4))}
+                    bottom={toImpactBars(analytics.bottomSubTopics.slice(0, 4))}
+                  />
                 </div>
 
-                {/* Right KPI Callout (from Screenshot 1 Section 1.8) */}
-                <div className="lg:col-span-4 bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="text-3xl font-black text-emerald-600 leading-none">{analytics.overallPosPercent}%</div>
-                      <div className="text-xs font-semibold text-slate-700 mt-1">
-                        Positive ({analytics.totalPos} {analytics.totalPos === 1 ? 'response' : 'responses'})
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-3xl font-black text-red-600 leading-none">{analytics.overallNegPercent}%</div>
-                      <div className="text-xs font-semibold text-slate-700 mt-1">
-                        Negative ({analytics.totalNeg} {analytics.totalNeg === 1 ? 'response' : 'responses'})
-                      </div>
-                    </div>
+                <div className="lg:col-span-4 bg-white p-5 rounded-xl border border-slate-200 flex flex-col justify-center gap-4">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    Sentiment of {analytics.totalRecords.toLocaleString()} responses
                   </div>
-                  <div className="pt-2 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600 font-medium">
-                    <span>{analytics.overallMixedPercent}% Mixed ({analytics.totalMix})</span>
-                    <span>{analytics.overallNeutralPercent}% Neutral ({analytics.totalNeu})</span>
+                  <div>
+                    <div className="text-4xl font-black leading-none" style={{ color: '#4d7c0f' }}>{analytics.overallPosPercent}%</div>
+                    <div className="text-xs font-semibold text-slate-700 mt-1">Positive · {analytics.totalPos.toLocaleString()} responses</div>
                   </div>
+                  <div>
+                    <div className="text-4xl font-black leading-none text-[#CC0000]">{analytics.overallNegPercent}%</div>
+                    <div className="text-xs font-semibold text-slate-700 mt-1">Negative · {analytics.totalNeg.toLocaleString()} responses</div>
+                  </div>
+                  <div className="pt-3 border-t border-slate-200 grid grid-cols-2 gap-2 text-xs text-slate-600">
+                    <span><strong className="text-slate-900">{analytics.overallMixedPercent}%</strong> Mixed ({analytics.totalMix})</span>
+                    <span className="text-right"><strong className="text-slate-900">{analytics.overallNeutralPercent}%</strong> Neutral ({analytics.totalNeu})</span>
+                  </div>
+                  <p className="text-[10px] text-slate-400 leading-snug">A response can carry more than one sentiment, so the shares can add up to more than 100%.</p>
                 </div>
               </div>
 
-              {/* Lower Section: Dual Structured Summary Tables */}
+              {/* Lower Section: repeated words per topic */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* TOP 3 TOPICS TABLE (GREEN HEADER) */}
-                <div className="border border-emerald-300 rounded-xl overflow-hidden shadow-sm">
-                  <div className="bg-emerald-600 text-white text-center py-2 text-xs font-black tracking-wider uppercase">
-                    TOP 3 TOPICS
-                  </div>
-                  <div className="bg-slate-100 text-slate-800 text-[11px] font-bold grid grid-cols-12 px-3 py-1.5 border-b border-emerald-200">
-                    <span className="col-span-3">Topics</span>
-                    <span className="col-span-9">Key Highlights</span>
-                  </div>
-
-                  <div className="divide-y divide-slate-100 bg-white">
-                    {effectiveTopHighlights.map((item, idx) => (
-                      <div key={`${item.topic}_${idx}`} className="grid grid-cols-12 px-3 py-3 text-xs gap-2">
-                        <div className="col-span-3 font-bold text-slate-900 flex items-start gap-1.5">
-                          <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 mt-1"></span>
-                          <div>
-                            <span className="text-slate-900 font-bold block">{item.topic}</span>
+                {([
+                  { type: 'top' as const, title: 'Top 3 topics', items: effectiveTopHighlights, head: '#7CBE34', headText: 'text-slate-900', chip: 'bg-lime-50 border-lime-300 text-slate-900', count: 'text-lime-800' },
+                  { type: 'bottom' as const, title: 'Bottom 3 topics', items: effectiveBottomHighlights, head: '#CC0000', headText: 'text-white', chip: 'bg-red-50 border-red-200 text-slate-900', count: 'text-red-700' },
+                ]).map(section => (
+                  <div key={section.type} className="border border-slate-200 rounded-xl overflow-hidden bg-white">
+                    <div className={`px-4 py-2 text-xs font-black tracking-wider uppercase ${section.headText}`} style={{ backgroundColor: section.head }}>
+                      {section.title}
+                    </div>
+                    <div className="px-4 py-1.5 bg-slate-50 border-b border-slate-200 text-[11px] text-slate-500">
+                      What customers say again and again · number = responses that say it
+                    </div>
+                    <div className="divide-y divide-slate-100">
+                      {section.items.length === 0 && (
+                        <div className="px-4 py-6 text-sm text-slate-500">No topics in this period yet.</div>
+                      )}
+                      {section.items.map((item, idx) => (
+                        <div key={`${item.topic}_${idx}`} className="px-4 py-3.5 flex gap-4">
+                          <div className="w-36 shrink-0">
+                            <div className="text-sm font-bold text-slate-900 leading-tight">{item.topic}</div>
                             {item.parentTopic && item.parentTopic !== item.topic && item.parentTopic !== 'General' && (
-                              <span className="text-[10px] text-slate-400 font-medium block">{item.parentTopic}</span>
+                              <div className="text-[11px] text-slate-500 mt-0.5">{item.parentTopic}</div>
                             )}
+                            <div className={`text-xs font-extrabold mt-1.5 tabular-nums ${section.count}`}>
+                              {item.impactScore > 0 ? '+' : ''}{item.impactScore.toFixed(1)} impact
+                            </div>
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            {item.themes.length > 0 ? (
+                              <div className="flex flex-wrap gap-1.5">
+                                {item.themes.map(th => (
+                                  <span key={th.phrase} className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold ${section.chip}`}>
+                                    {th.phrase}
+                                    <span className={`tabular-nums font-bold ${section.count}`}>{th.count}</span>
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="text-xs text-slate-500">Too few comments to find repeated words.</p>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setSelectedHighlightDetail({
+                                topic: item.topic,
+                                aspect: item.subTopicHighlights[0]?.aspect || item.topic,
+                                summary: item.subTopicHighlights[0]?.summary || '',
+                                type: section.type,
+                                impactScore: item.impactScore,
+                                caseCount: item.responses,
+                                parentTopic: item.parentTopic,
+                                fullTopicName: item.fullTopicName,
+                                contributingPhrases: item.subTopicHighlights[0]?.contributingPhrases,
+                              })}
+                              className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 hover:text-slate-900 underline-offset-2 hover:underline"
+                            >
+                              <Eye className="w-3 h-3" />
+                              Read the {item.responses} {item.responses === 1 ? 'comment' : 'comments'}
+                            </button>
                           </div>
                         </div>
-                        <div className="col-span-9 space-y-2 text-slate-700 text-[11px] leading-relaxed">
-                          {item.subTopicHighlights.map((sh, sIdx) => {
-                            const matchingCases = getMatchingCasesForAspect(item.topic, sh.aspect, sh.summary, item.parentTopic, item.fullTopicName);
-                            return (
-                              <div key={sIdx}>
-                                {isEditingHighlights ? (
-                                  <div>
-                                    <strong className="text-slate-900 font-semibold">{sh.aspect}: </strong>
-                                    <textarea
-                                      value={sh.summary}
-                                      onChange={e => handleUpdateTopHighlight(item.topic, sIdx, e.target.value)}
-                                      className="w-full text-xs p-1.5 rounded border border-slate-300 mt-1 font-sans"
-                                      rows={2}
-                                    />
-                                  </div>
-                                ) : (
-                                  <div className="relative group/phrase inline-block w-full">
-                                    <div
-                                      onClick={() => setSelectedHighlightDetail({
-                                        topic: item.topic,
-                                        aspect: sh.aspect,
-                                        summary: sh.summary,
-                                        type: 'top',
-                                        impactScore: sh.impactScore,
-                                        caseCount: matchingCases.length > 0 ? matchingCases.length : (sh.caseCount || 0),
-                                        benchmarkCount: sh.benchmarkCount,
-                                        parentTopic: item.parentTopic,
-                                        fullTopicName: item.fullTopicName,
-                                        contributingPhrases: sh.contributingPhrases
-                                      })}
-                                      className="p-1.5 -m-1.5 rounded-lg hover:bg-emerald-50/80 border border-transparent hover:border-emerald-200 transition-all duration-150 cursor-pointer flex items-start justify-between gap-2"
-                                    >
-                                      <div>
-                                        <strong className="text-slate-900 font-semibold">{sh.aspect}: </strong>
-                                        <span className="text-slate-700">{sh.summary}</span>
-                                      </div>
-                                      <span className="shrink-0 inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-100/90 group-hover/phrase:bg-emerald-200 px-2 py-0.5 rounded-full border border-emerald-300/60 shadow-2xs transition">
-                                        <Eye className="w-3 h-3" />
-                                        {matchingCases.length > 0
-                                          ? `${matchingCases.length} ${matchingCases.length === 1 ? 'phrase' : 'phrases'}`
-                                          : (sh.caseCount ? `${sh.caseCount} phrases` : 'View phrases')}
-                                      </span>
-                                    </div>
-
-                                    {/* HOVER HINT POPUP - SHOW FULL DETAIL OF CONTRIBUTING PHRASES */}
-                                    <div className="invisible group-hover/phrase:visible opacity-0 group-hover/phrase:opacity-100 transition-all duration-200 delay-75 absolute bottom-full left-0 mb-2 w-[480px] max-w-[92vw] max-h-[70vh] overflow-y-auto bg-slate-900/98 backdrop-blur-md text-white rounded-2xl p-4 shadow-2xl z-50 border border-slate-700 text-left">
-                                      <div className="flex items-center justify-between border-b border-slate-700/80 pb-2 mb-2.5">
-                                        <div className="flex items-center gap-1.5 font-bold text-xs text-emerald-400">
-                                          <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                                          <span className="truncate">{item.topic} &bull; {sh.aspect}</span>
-                                        </div>
-                                        <div className="flex items-center gap-1.5 shrink-0">
-                                          <span className="text-[10px] font-extrabold bg-slate-800 text-slate-300 border border-slate-700 px-2 py-0.5 rounded">
-                                            {matchingCases.length} {matchingCases.length === 1 ? 'phrase' : 'phrases'}
-                                            {sh.benchmarkCount && sh.benchmarkCount !== matchingCases.length ? ` (Benchmark: ${sh.benchmarkCount})` : ''}
-                                          </span>
-                                          <span className="text-[10px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded">
-                                            {sh.impactScore ? `+${sh.impactScore.toFixed(1)} Driver` : '+Promoter Driver'}
-                                          </span>
-                                        </div>
-                                      </div>
-
-                                      {/* Joined Phrase Synthesis Notice */}
-                                      <div className="text-[11px] text-emerald-300/90 font-medium mb-3 bg-emerald-950/50 p-2.5 rounded-xl border border-emerald-800/40 leading-relaxed">
-                                        <div className="text-[10px] uppercase font-bold text-emerald-400 tracking-wider mb-1 flex items-center gap-1">
-                                          <Sparkles className="w-3 h-3" />
-                                          Multi-Survey Joined Synthesis:
-                                        </div>
-                                        "{sh.summary}"
-                                      </div>
-
-                                      {/* Detailed Contributing Survey Phrases & Full Comments */}
-                                      {sh.contributingPhrases && sh.contributingPhrases.length > 0 ? (
-                                        <div className="space-y-2 mb-3">
-                                          <div className="text-[10px] uppercase tracking-wider font-bold text-slate-400 flex items-center justify-between">
-                                            <span>Contributing Survey Details ({sh.contributingPhrases.length} surveys joined)</span>
-                                            <span className="text-[9px] text-emerald-400">Full Verbatims</span>
-                                          </div>
-                                          {sh.contributingPhrases.map((cp, cpIdx) => (
-                                            <div key={cpIdx} className="bg-slate-800/90 rounded-xl p-3 border border-slate-700/80 space-y-2 text-[11px]">
-                                              <div className="flex items-center justify-between gap-1 text-[10px]">
-                                                <span className="font-mono font-bold text-slate-300 bg-slate-700/70 px-1.5 py-0.5 rounded">
-                                                  Survey #{cp.surveyId}
-                                                </span>
-                                                <div className="flex items-center gap-1.5">
-                                                  {cp.respondentType && (
-                                                    <span className="text-slate-400 bg-slate-700/60 px-1.5 py-0.5 rounded text-[9px]">
-                                                      {cp.respondentType}
-                                                    </span>
-                                                  )}
-                                                  <span className="font-bold text-emerald-400 bg-emerald-950/80 px-2 py-0.5 rounded border border-emerald-800/60">
-                                                    {cp.score}/10 NPS ({cp.sentiment})
-                                                  </span>
-                                                </div>
-                                              </div>
-                                              <div className="text-emerald-200 font-semibold bg-emerald-900/30 px-2.5 py-1.5 rounded-lg border border-emerald-800/30 text-[10.5px]">
-                                                <span className="text-emerald-400 font-bold block text-[9.5px] uppercase tracking-wide mb-0.5">
-                                                  Selected Phrase:
-                                                </span>
-                                                "{cp.selectedPhrase}"
-                                              </div>
-                                              <div className="text-slate-300 text-[10.5px] leading-relaxed italic bg-slate-900/60 p-2 rounded-lg border border-slate-800">
-                                                <span className="text-slate-400 not-italic font-semibold block text-[9.5px] uppercase tracking-wide mb-0.5">
-                                                  Full Customer Comment:
-                                                </span>
-                                                "{cp.fullComment}"
-                                              </div>
-                                            </div>
-                                          ))}
-                                        </div>
-                                      ) : (
-                                        matchingCases.length > 0 && (
-                                          <div className="bg-slate-800/80 rounded-lg p-2.5 border border-slate-700 text-[11px] text-slate-300 italic mb-2.5">
-                                            <span className="text-slate-400 not-italic font-semibold block text-[9.5px] uppercase mb-1">Full Comment:</span>
-                                            "{matchingCases[0].comment || matchingCases[0].phrase}"
-                                            <span className="not-italic text-emerald-400 font-bold ml-1">
-                                              ({matchingCases[0].mainScore}/10 NPS)
-                                            </span>
-                                          </div>
-                                        )
-                                      )}
-
-                                      <div className="flex items-center justify-between text-[10px] text-indigo-300 font-semibold pt-2 border-t border-slate-800">
-                                        <span className="flex items-center gap-1 text-slate-400">
-                                          <Quote className="w-3 h-3 text-emerald-400" /> Click topic row to explore all phrases
-                                        </span>
-                                        <span className="text-emerald-400 font-bold flex items-center gap-0.5">
-                                          Open explorer &rarr;
-                                        </span>
-                                      </div>
-                                    </div>
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
                   </div>
-                </div>
-
-                {/* BOTTOM 3 TOPICS TABLE (RED HEADER) */}
-                <div className="border border-red-300 rounded-xl overflow-hidden shadow-sm">
-                  <div className="bg-red-600 text-white text-center py-2 text-xs font-black tracking-wider uppercase">
-                    BOTTOM 3 TOPICS
-                  </div>
-                  <div className="bg-slate-100 text-slate-800 text-[11px] font-bold grid grid-cols-12 px-3 py-1.5 border-b border-red-200">
-                    <span className="col-span-3">Topics</span>
-                    <span className="col-span-9">Key Highlights</span>
-                  </div>
-
-                  <div className="divide-y divide-slate-100 bg-white">
-                    {effectiveBottomHighlights.map((item, idx) => (
-                      <div key={`${item.topic}_${idx}`} className="grid grid-cols-12 px-3 py-3 text-xs gap-2">
-                        <div className="col-span-3 font-bold text-slate-900 flex items-start gap-1.5">
-                          <span className="w-2 h-2 rounded-full bg-red-500 shrink-0 mt-1"></span>
-                          <div>
-                            <span className="text-slate-900 font-bold block">{item.topic}</span>
-                            {item.parentTopic && item.parentTopic !== item.topic && item.parentTopic !== 'General' && (
-                              <span className="text-[10px] text-slate-400 font-medium block">{item.parentTopic}</span>
-                            )}
-                          </div>
-                        </div>
-                        <div className="col-span-9 space-y-2 text-slate-700 text-[11px] leading-relaxed">
-                          {item.subTopicHighlights.map((sh, sIdx) => {
-                            const matchingCases = getMatchingCasesForAspect(item.topic, sh.aspect, sh.summary, item.parentTopic, item.fullTopicName);
-                            return (
-                              <div key={sIdx}>
-                                {isEditingHighlights ? (
-                                  <div>
-                                    <strong className="text-slate-900 font-semibold">{sh.aspect}: </strong>
-                                    <textarea
-                                      value={sh.summary}
-                                      onChange={e => handleUpdateBottomHighlight(item.topic, sIdx, e.target.value)}
-                                      className="w-full text-xs p-1.5 rounded border border-slate-300 mt-1 font-sans"
-                                      rows={2}
-                                    />
-                                  </div>
-                                ) : (
-                                  <div className="relative group/phrase inline-block w-full">
-                                    <div
-                                      onClick={() => setSelectedHighlightDetail({
-                                        topic: item.topic,
-                                        aspect: sh.aspect,
-                                        summary: sh.summary,
-                                        type: 'bottom',
-                                        impactScore: sh.impactScore || item.impactScore,
-                                        caseCount: matchingCases.length > 0 ? matchingCases.length : (sh.caseCount || 0),
-                                        benchmarkCount: sh.benchmarkCount,
-                                        parentTopic: item.parentTopic,
-                                        fullTopicName: item.fullTopicName,
-                                        contributingPhrases: sh.contributingPhrases
-                                      })}
-                                      className="p-1.5 -m-1.5 rounded-lg hover:bg-red-50/80 border border-transparent hover:border-red-200 transition-all duration-150 cursor-pointer flex items-start justify-between gap-2"
-                                    >
-                                      <div>
-                                        <strong className="text-slate-900 font-semibold">{sh.aspect}: </strong>
-                                        <span className="text-slate-700">{sh.summary}</span>
-                                      </div>
-                                      <span className="shrink-0 inline-flex items-center gap-1 text-[10px] font-bold text-red-700 bg-red-100/90 group-hover/phrase:bg-red-200 px-2 py-0.5 rounded-full border border-red-300/60 shadow-2xs transition">
-                                        <Eye className="w-3 h-3" />
-                                        {matchingCases.length > 0
-                                          ? `${matchingCases.length} ${matchingCases.length === 1 ? 'phrase' : 'phrases'}`
-                                          : (sh.caseCount ? `${sh.caseCount} phrases` : 'View phrases')}
-                                      </span>
-                                    </div>
-
-                                    {/* HOVER HINT POPUP - SHOW FULL DETAIL OF CONTRIBUTING PHRASES */}
-                                    <div className="invisible group-hover/phrase:visible opacity-0 group-hover/phrase:opacity-100 transition-all duration-200 delay-75 absolute bottom-full right-0 mb-2 w-[480px] max-w-[92vw] max-h-[70vh] overflow-y-auto bg-slate-900/98 backdrop-blur-md text-white rounded-2xl p-4 shadow-2xl z-50 border border-slate-700 text-left">
-                                      <div className="flex items-center justify-between border-b border-slate-700/80 pb-2 mb-2.5">
-                                        <div className="flex items-center gap-1.5 font-bold text-xs text-red-400">
-                                          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                                          <span className="truncate">{item.topic} &bull; {sh.aspect}</span>
-                                        </div>
-                                        <div className="flex items-center gap-1.5 shrink-0">
-                                          <span className="text-[10px] font-extrabold bg-slate-800 text-slate-300 border border-slate-700 px-2 py-0.5 rounded">
-                                            {matchingCases.length} {matchingCases.length === 1 ? 'phrase' : 'phrases'}
-                                            {sh.benchmarkCount && sh.benchmarkCount !== matchingCases.length ? ` (Benchmark: ${sh.benchmarkCount})` : ''}
-                                          </span>
-                                          <span className="text-[10px] font-extrabold bg-red-500/20 text-red-300 border border-red-500/40 px-1.5 py-0.5 rounded">
-                                            {item.impactScore.toFixed(1)} Impact
-                                          </span>
-                                        </div>
-                                      </div>
-
-                                      {/* Joined Phrase Synthesis Notice */}
-                                      <div className="text-[11px] text-red-300/90 font-medium mb-3 bg-red-950/50 p-2.5 rounded-xl border border-red-800/40 leading-relaxed">
-                                        <div className="text-[10px] uppercase font-bold text-red-400 tracking-wider mb-1 flex items-center gap-1">
-                                          <AlertTriangle className="w-3 h-3" />
-                                          Multi-Survey Joined Synthesis:
-                                        </div>
-                                        "{sh.summary}"
-                                      </div>
-
-                                      {/* Detailed Contributing Survey Phrases & Full Comments */}
-                                      {sh.contributingPhrases && sh.contributingPhrases.length > 0 ? (
-                                        <div className="space-y-2 mb-3">
-                                          <div className="text-[10px] uppercase tracking-wider font-bold text-slate-400 flex items-center justify-between">
-                                            <span>Contributing Survey Details ({sh.contributingPhrases.length} surveys joined)</span>
-                                            <span className="text-[9px] text-red-400">Full Verbatims</span>
-                                          </div>
-                                          {sh.contributingPhrases.map((cp, cpIdx) => (
-                                            <div key={cpIdx} className="bg-slate-800/90 rounded-xl p-3 border border-slate-700/80 space-y-2 text-[11px]">
-                                              <div className="flex items-center justify-between gap-1 text-[10px]">
-                                                <span className="font-mono font-bold text-slate-300 bg-slate-700/70 px-1.5 py-0.5 rounded">
-                                                  Survey #{cp.surveyId}
-                                                </span>
-                                                <div className="flex items-center gap-1.5">
-                                                  {cp.respondentType && (
-                                                    <span className="text-slate-400 bg-slate-700/60 px-1.5 py-0.5 rounded text-[9px]">
-                                                      {cp.respondentType}
-                                                    </span>
-                                                  )}
-                                                  <span className="font-bold text-red-400 bg-red-950/80 px-2 py-0.5 rounded border border-red-800/60">
-                                                    {cp.score}/10 NPS ({cp.sentiment})
-                                                  </span>
-                                                </div>
-                                              </div>
-                                              <div className="text-red-200 font-semibold bg-red-900/30 px-2.5 py-1.5 rounded-lg border border-red-800/30 text-[10.5px]">
-                                                <span className="text-red-400 font-bold block text-[9.5px] uppercase tracking-wide mb-0.5">
-                                                  Selected Phrase:
-                                                </span>
-                                                "{cp.selectedPhrase}"
-                                              </div>
-                                              <div className="text-slate-300 text-[10.5px] leading-relaxed italic bg-slate-900/60 p-2 rounded-lg border border-slate-800">
-                                                <span className="text-slate-400 not-italic font-semibold block text-[9.5px] uppercase tracking-wide mb-0.5">
-                                                  Full Customer Comment:
-                                                </span>
-                                                "{cp.fullComment}"
-                                              </div>
-                                            </div>
-                                          ))}
-                                        </div>
-                                      ) : (
-                                        matchingCases.length > 0 && (
-                                          <div className="bg-slate-800/80 rounded-lg p-2.5 border border-slate-700 text-[11px] text-slate-300 italic mb-2.5">
-                                            <span className="text-slate-400 not-italic font-semibold block text-[9.5px] uppercase mb-1">Full Comment:</span>
-                                            "{matchingCases[0].comment || matchingCases[0].phrase}"
-                                            <span className="not-italic text-red-400 font-bold ml-1">
-                                              ({matchingCases[0].mainScore}/10 NPS)
-                                            </span>
-                                          </div>
-                                        )
-                                      )}
-
-                                      <div className="flex items-center justify-between text-[10px] text-slate-300 font-semibold pt-2 border-t border-slate-800">
-                                        <span className="flex items-center gap-1">
-                                          <Quote className="w-3 h-3 text-red-400" /> Click topic row to explore all phrases
-                                        </span>
-                                        <span className="text-red-400 font-bold flex items-center gap-0.5">
-                                          Open explorer &rarr;
-                                        </span>
-                                      </div>
-                                    </div>
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                ))}
               </div>
 
               {/* Slide Footer */}
