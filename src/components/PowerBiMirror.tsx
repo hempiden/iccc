@@ -470,9 +470,9 @@ export default function PowerBiMirror({
   };
 
   const getScoreColor = (score: number) => {
-    if (score >= 9) return 'bg-[#0f2c59] text-white'; // Dark blue Promoter style from Power BI
-    if (score >= 7) return 'bg-[#3b82f6] text-white'; // Light blue Passive style
-    return 'bg-[#ef4444] text-white'; // Red Detractor style
+    if (score >= 9) return 'bg-[#7CBE34] text-slate-900'; // Promoter green
+    if (score >= 7) return 'bg-[#FFCC00] text-slate-900'; // Passive amber
+    return 'bg-[#CC0000] text-white'; // Detractor red
   };
 
   const toggleCommentExpand = (id: string) => {
@@ -528,9 +528,9 @@ export default function PowerBiMirror({
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
             {[
-              { c: '#15803d', l: 'Promoters' },
-              { c: '#64748b', l: 'Passives' },
-              { c: '#dc2626', l: 'Detractors' },
+              { c: '#7CBE34', l: 'Promoters' },
+              { c: '#FFCC00', l: 'Passives' },
+              { c: '#CC0000', l: 'Detractors' },
             ].map(i => (
               <span key={i.l} className="inline-flex items-center gap-1.5">
                 <span aria-hidden className="w-2.5 h-2.5 rounded-[2px]" style={{ backgroundColor: i.c }} />
@@ -609,9 +609,9 @@ export default function PowerBiMirror({
                             const isWeekSelected = selectedWeeks.includes(pt.weekKey);
                             const isBarActive = selectedChartFilter.week === pt.weekKey && selectedChartFilter.channel === chName;
                             const segs = [
-                              { k: 'Detractor' as const, v: pt.detractors, c: '#dc2626' },
-                              { k: 'Passive' as const, v: pt.passives, c: '#64748b' },
-                              { k: 'Promoter' as const, v: pt.promoters, c: '#15803d' },
+                              { k: 'Detractor' as const, v: pt.detractors, c: '#CC0000' },
+                              { k: 'Passive' as const, v: pt.passives, c: '#FFCC00' },
+                              { k: 'Promoter' as const, v: pt.promoters, c: '#7CBE34' },
                             ];
                             return (
                               <div
@@ -832,7 +832,7 @@ export default function PowerBiMirror({
                           <div>
                             <span className="text-slate-400 block uppercase text-[8px]">NPS Score</span>
                             <span className="text-slate-800 font-extrabold bg-slate-50 border border-slate-200 px-1.5 py-0.5 rounded flex items-center gap-1 w-fit">
-                              <span className={`w-2 h-2 rounded-full ${r.likelihood >= 9 ? 'bg-emerald-500' : r.likelihood >= 7 ? 'bg-amber-400' : 'bg-rose-500'}`}></span>
+                              <span className={`w-2 h-2 rounded-full ${r.likelihood >= 9 ? 'bg-[#7CBE34]' : r.likelihood >= 7 ? 'bg-[#FFCC00]' : 'bg-[#CC0000]'}`}></span>
                               {r.likelihood} ({r.likelihood >= 9 ? 'Promoter' : r.likelihood >= 7 ? 'Passive' : 'Detractor'})
                             </span>
                           </div>

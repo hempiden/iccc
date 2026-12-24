@@ -173,7 +173,7 @@ export default function TransactionInsights({ records }: { records: VoCRecord[] 
                         r[k] > 0 ? (
                           <span
                             key={k}
-                            className="h-full flex items-center justify-center text-[10px] font-medium text-white tabular-nums border-l border-white first:border-l-0"
+                            className={`h-full flex items-center justify-center text-[10px] font-medium tabular-nums border-l border-white first:border-l-0 ${k === 'detractorPct' ? 'text-white' : 'text-slate-900'}`}
                             style={{ width: `${r[k]}%`, backgroundColor: color }}
                           >
                             {r[k] >= 12 ? pct(r[k]) : ''}
