@@ -30,7 +30,7 @@ import { ensureUserProfile, findColleagueByPhoneNumber } from './services/accoun
 import { fetchVoCRecords, saveVoCRecord, batchSaveVoCRecords, appendVoCRecords, seedUserSampleData, deleteVoCRecords } from './data/surveyStore';
 import { clearLegacySharedStorage, getUserNotificationsStorageKey, getUserDashboardDatesKey } from './data/storageKeys';
 import { DateWindow, readDateWindow, resolveDateWindow } from './data/caseWork';
-import { healRecordTimeline, facilityOf, FACILITY_NOT_SET } from './utils/parser';
+import { healRecordTimeline, facilityOf, FACILITY_OTHER } from './utils/parser';
 import { exportMasterExcelWorkbook } from './utils/excelDatabase';
 
 // Helper to sanitize database loaded date fields that might contain Excel serial formats (e.g. "45980")
@@ -377,7 +377,7 @@ export default function App() {
   const uniqueFacilities = React.useMemo(() => {
     const set = new Set<string>();
     records.forEach(r => set.add(facilityOf(r)));
-    return Array.from(set).sort((a, b) => (a === FACILITY_NOT_SET ? 1 : b === FACILITY_NOT_SET ? -1 : a.localeCompare(b)));
+    return Array.from(set).sort((a, b) => (a === FACILITY_OTHER ? 1 : b === FACILITY_OTHER ? -1 : a.localeCompare(b)));
   }, [records]);
 
   // Extract unique Transaction Names dynamically
