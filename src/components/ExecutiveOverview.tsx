@@ -27,11 +27,14 @@ interface ExecutiveOverviewProps {
   currentUser?: ActionOwner | null;
   onSelectTransactionFilter?: (transactionName: string | null) => void;
   selectedTransactionFilter?: string | null;
+  /** Which section is shown; given by the page address so a link opens the same section. */
+  section?: Section;
+  onSectionChange?: (section: Section) => void;
 }
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-type Section = 'all' | 'trends' | 'transactions' | 'drivers';
+export type Section = 'all' | 'trends' | 'transactions' | 'drivers';
 
 export default function ExecutiveOverview({
   records,
@@ -39,8 +42,15 @@ export default function ExecutiveOverview({
   currentUser,
   onSelectTransactionFilter,
   selectedTransactionFilter,
+  section: sectionProp,
+  onSectionChange,
 }: ExecutiveOverviewProps) {
-  const [section, setSection] = useState<Section>('all');
+  const [ownSection, setOwnSection] = useState<Section>(sectionProp ?? 'all');
+  const section = sectionProp ?? ownSection;
+  const setSection = (s: Section) => {
+    setOwnSection(s);
+    onSectionChange?.(s);
+  };
   const [interval, setTrendInterval] = useState<TrendInterval>('monthly');
   const [compareLastYear, setCompareLastYear] = useState(false);
   const [isExporting, setIsExporting] = useState(false);

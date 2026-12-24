@@ -24,6 +24,9 @@ interface PowerBiMirrorProps {
   setCategoryFilter?: (category: 'All' | 'Promoter' | 'Passive' | 'Detractor') => void;
   isPresentationPage?: boolean;
   currentUser?: ActionOwner | null;
+  /** List or board asked for by the page address (/cases, /cases/board). */
+  view?: 'list' | 'board';
+  onViewChange?: (view: 'list' | 'board') => void;
 }
 
 // Interface for structured weekly chart data
@@ -133,7 +136,9 @@ export default function PowerBiMirror({
   categoryFilter,
   setCategoryFilter,
   isPresentationPage = false,
-  currentUser
+  currentUser,
+  view: viewProp,
+  onViewChange,
 }: PowerBiMirrorProps) {
   // --- States for Dropdown Filters ---
   const [responseFeed, setResponseFeed] = useState<'All' | 'Detractor' | 'Passive' | 'Promoter'>('All');
@@ -145,9 +150,13 @@ export default function PowerBiMirror({
   useEffect(() => {
     setCaseView(window.localStorage.getItem(viewKey) === 'board' ? 'board' : 'list');
   }, [viewKey]);
+  useEffect(() => {
+    if (viewProp) setCaseView(viewProp);
+  }, [viewProp]);
   const chooseView = (v: 'list' | 'board') => {
     setCaseView(v);
     try { window.localStorage.setItem(viewKey, v); } catch { /* storage full or blocked */ }
+    onViewChange?.(v);
   };
   const [npsCategory, setNpsCategory] = useState<'All' | 'Detractor' | 'Passive' | 'Promoter'>('All');
   const [showWeekDropdown, setShowWeekDropdown] = useState(false);
