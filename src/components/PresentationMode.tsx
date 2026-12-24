@@ -245,7 +245,7 @@ export default function PresentationMode({ records, allRecords, userId, currentU
               <VocMatrixSlide key={slide.record.id} record={slide.record} />
             ) : (
               <p className="bg-white border border-slate-200 rounded-xl p-10 text-center text-slate-600">
-                No closed cases to present. Use Cases at the top to choose detractors, passives or promoters, or tick cases.
+                No cases ticked yet. Use Cases at the top to tick the cases to present.
               </p>
             )
           )}

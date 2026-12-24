@@ -26,7 +26,6 @@ export default function PresentCasePicker({ cases, choice, onChange, onClose }: 
     return c;
   }, [cases]);
   const ticked = useMemo(() => new Set(choice.picked), [choice.picked]);
-  const tickedInPool = pool.filter(r => ticked.has(caseKey(r))).length;
 
   const q = query.trim().toLowerCase();
   const shown = q
@@ -53,9 +52,9 @@ export default function PresentCasePicker({ cases, choice, onChange, onClose }: 
           <div>
             <h2 className="text-base font-semibold text-slate-900">Cases to present</h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              {tickedInPool > 0
-                ? `Only the ${tickedInPool} ticked case${tickedInPool === 1 ? '' : 's'} are shown.`
-                : `All ${pool.length} case${pool.length === 1 ? '' : 's'} below are shown. Tick cases to show only those.`}
+              {choice.picked.length > 0
+                ? `Detail VOC shows the ${choice.picked.length} ticked case${choice.picked.length === 1 ? '' : 's'}.`
+                : 'Tick the cases Detail VOC should show.'}
             </p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="p-1.5 rounded-md text-slate-500 hover:bg-slate-100 cursor-pointer">

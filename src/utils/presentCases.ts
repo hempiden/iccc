@@ -33,12 +33,14 @@ export function casePool(cases: VoCRecord[], groups: NpsGroup[]): VoCRecord[] {
       dateOf(b) - dateOf(a));
 }
 
-/** What goes on the slides: the ticked cases if any are ticked (in pool order), else the whole pool. */
+/**
+ * What goes on the Detail VOC slides: only the ticked cases, worst first (Piden: Detail VOC follows
+ * the ticks). The group chips only narrow the list to pick from; a ticked case always shows.
+ */
 export function presentedCases(cases: VoCRecord[], choice: PresentChoice): VoCRecord[] {
-  const pool = casePool(cases, choice.groups);
-  if (choice.picked.length === 0) return pool;
+  if (choice.picked.length === 0) return [];
   const ticked = new Set(choice.picked);
-  return pool.filter(r => ticked.has(caseKey(r)));
+  return casePool(cases, NPS_GROUPS).filter(r => ticked.has(caseKey(r)));
 }
 
 export function readChoice(raw: string | null): PresentChoice {

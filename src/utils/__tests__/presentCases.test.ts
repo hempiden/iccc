@@ -11,8 +11,11 @@ describe('presentation cases', () => {
   it('shows detractors then passives by default, promoters left out', () => {
     expect(casePool(cases, readChoice(null).groups).map(c => c.id)).toEqual(['d1', 'd2', 'a']);
   });
+  it('presents nothing until cases are ticked', () => {
+    expect(presentedCases(cases, readChoice(null))).toEqual([]);
+  });
   it('shows only the ticked cases when some are ticked', () => {
-    expect(presentedCases(cases, { groups: ['Detractor', 'Passive', 'Promoter'], picked: ['p', 'd2'] }).map(c => c.id)).toEqual(['d2', 'p']);
+    expect(presentedCases(cases, { groups: ['Detractor'], picked: ['p', 'd2'] }).map(c => c.id)).toEqual(['d2', 'p']);
   });
   it('falls back to defaults on bad saved data', () => {
     expect(readChoice('{bad').groups).toEqual(['Detractor', 'Passive']);
