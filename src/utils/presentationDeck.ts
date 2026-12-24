@@ -166,10 +166,14 @@ export interface PresentationDeckInput {
   topics?: IcccSlideInput | null;
   currentUser?: ActionOwner | null;
   summaryOptions?: ExecutivePptExportOptions;
+  /** The Summary slide's responses (presentation mode: the last 13 months). Defaults to records. */
+  summaryRecords?: VoCRecord[];
+  /** Weeks on the facility slide (12 with all dates, else every week in the chosen dates). */
+  weeks?: number;
 }
 
 export async function exportPresentationDeck(input: PresentationDeckInput): Promise<void> {
-  const { records, allRecords, cases, topics, currentUser, summaryOptions } = input;
+  const { records, allRecords, cases, topics, currentUser, summaryOptions, summaryRecords, weeks = 12 } = input;
   if (!records.length) {
     alert('No responses to put on the slides.');
     return;
@@ -181,10 +185,10 @@ export async function exportPresentationDeck(input: PresentationDeckInput): Prom
   pres.author = currentUser?.fullName || 'ICCC dashboard';
   pres.company = 'DHL Express';
 
-  addExecutiveSummarySlide(pres, records, undefined, currentUser, true, summaryOptions);
+  addExecutiveSummarySlide(pres, summaryRecords?.length ? summaryRecords : records, undefined, currentUser, true, summaryOptions);
   addTransactionAnalyticsSlide(pres, records, undefined, currentUser);
   addDriverScoresSlide(pres, records);
-  addFacilityWeeklySlide(pres, records, allRecords ?? records);
+  addFacilityWeeklySlide(pres, records, allRecords ?? records, weeks);
   if (topics && (topics.topSubTopics.length || topics.bottomSubTopics.length)) addIcccSlide(pres, topics, 5);
   cases.forEach((r, i) => addActionMatrixSlide(pres, r, i + 1, cases.length));
 

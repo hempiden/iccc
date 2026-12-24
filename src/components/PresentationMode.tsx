@@ -8,13 +8,12 @@ import PowerBiMirror from './PowerBiMirror';
 import { TextAnalyticsDashboard } from './TextAnalyticsDashboard';
 import VocMatrixSlide from './VocMatrixSlide';
 import FitToScreen from './FitToScreen';
-import PresentationDates, { type DateRange } from './PresentationDates';
 import PresentCasePicker from './PresentCasePicker';
 import FacilitySlicer from './FacilitySlicer';
 import { getUserPresentationKey } from '../data/storageKeys';
 import type { IcccSlideInput } from '../utils/textAnalyticsPptx';
 import { exportFailedMessage } from '../utils/pptxFile';
-import { NO_SLIDE_FILTER, PresentChoice, SlideFilter, presentedCases, readChoice, sliceRecords } from '../utils/presentCases';
+import { NO_SLIDE_FILTER, PresentChoice, SlideFilter, inDateRange, lastMonths, presentedCases, readChoice, sliceRecords } from '../utils/presentCases';
 
 interface PresentationModeProps {
   /** The responses the dashboard is showing (same period and channel filters). */
@@ -25,14 +24,13 @@ interface PresentationModeProps {
   onClose: () => void;
   /** Start the PowerPoint download as soon as the slides are ready (from the dashboard's Export menu). */
   autoDownload?: boolean;
-  /** The dashboard's period, changeable from the slides. */
-  dateRange?: DateRange;
-  onDateRangeChange?: (start: number, end: number) => void;
 }
 
 type Slide =
   | { kind: 'summary' | 'transactions' | 'drivers' | 'facility' | 'topics'; title: string }
   | { kind: 'case'; title: string; record: VoCRecord; caseNumber: number; caseCount: number };
+
+const shortDay = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 const isClosed = (r: VoCRecord) => r.status === 'Completed' || (r.status as string) === 'Closed';
 
@@ -40,7 +38,7 @@ const isClosed = (r: VoCRecord) => r.status === 'Completed' || (r.status as stri
  * Full-screen slide show of the dashboard. Every slide is the live chart, not a picture,
  * so pointing at a bar or a phrase still shows its numbers.
  */
-export default function PresentationMode({ records, allRecords, userId, currentUser, onClose, autoDownload = false, dateRange, onDateRangeChange }: PresentationModeProps) {
+export default function PresentationMode({ records, allRecords, userId, currentUser, onClose, autoDownload = false}: PresentationModeProps) {
   const closed = useMemo(() => records.filter(isClosed), [records]);
   // Which NPS groups and cases to present, remembered on this computer for this user.
   const choiceKey = getUserPresentationKey(userId);
@@ -51,6 +49,12 @@ export default function PresentationMode({ records, allRecords, userId, currentU
   };
   const [showPicker, setShowPicker] = useState(false);
   const cases = useMemo(() => presentedCases(closed, choice), [closed, choice]);
+  // ONE date filter (in the Cases panel) for every page except the Summary, which always shows the last 13 months.
+  const from = choice.from ?? '';
+  const to = choice.to ?? '';
+  const datesChosen = Boolean(from || to);
+  const pageRecords = useMemo(() => inDateRange(records, from, to), [records, from, to]);
+  const summaryRecords = useMemo(() => lastMonths(records, 13), [records]);
 
   const slides = useMemo<Slide[]>(() => {
     const list: Slide[] = [
@@ -69,14 +73,8 @@ export default function PresentationMode({ records, allRecords, userId, currentU
 
   // Slicers on the "NPS by facility" slide (ticked cases when any, else every response).
   const [slideFilter, setSlideFilter] = useState<SlideFilter>(NO_SLIDE_FILTER);
-  const facilityBase = cases.length ? cases : records;
-  const facilityRecords = useMemo(() => sliceRecords(facilityBase, slideFilter), [facilityBase, slideFilter]);
-  // Charts: every response at every facility, in the chosen dates (else the last 12 weeks), vs last year.
-  const chartRecords = useMemo(
-    () => sliceRecords(records, { ...NO_SLIDE_FILTER, from: slideFilter.from, to: slideFilter.to }),
-    [records, slideFilter.from, slideFilter.to],
-  );
-  const datesChosen = Boolean(slideFilter.from || slideFilter.to);
+  const facilityBase = useMemo(() => (cases.length ? inDateRange(cases, from, to) : pageRecords), [cases, pageRecords, from, to]);
+  const facilityRecords = useMemo(() => sliceRecords(facilityBase, { ...slideFilter, from: '', to: '' }), [facilityBase, slideFilter]);
 
   const [index, setIndex] = useState(0);
   const last = slides.length - 1;
@@ -115,7 +113,9 @@ export default function PresentationMode({ records, allRecords, userId, currentU
     try {
       const { exportPresentationDeck } = await import('../utils/presentationDeck');
       await exportPresentationDeck({
-        records,
+        records: pageRecords,
+        summaryRecords,
+        weeks: datesChosen ? 53 : 12,
         allRecords,
         cases,
         topics: topicsRef.current,
@@ -128,7 +128,7 @@ export default function PresentationMode({ records, allRecords, userId, currentU
     } finally {
       setDownloading(false);
     }
-  }, [records, allRecords, cases, currentUser]);
+  }, [pageRecords, summaryRecords, datesChosen, allRecords, cases, currentUser]);
   // Opened from the Export menu: wait for the topics figures (at most 8 s), then download once.
   const autoDone = useRef(false);
   useEffect(() => {
@@ -193,7 +193,9 @@ export default function PresentationMode({ records, allRecords, userId, currentU
   const subtitle =
     slide.kind === 'case'
       ? slide.caseCount > 0 ? `Case ${slide.caseNumber} of ${slide.caseCount}` : 'No cases chosen'
-      : `${records.length} response${records.length === 1 ? '' : 's'}`;
+      : slide.kind === 'summary'
+        ? `last 13 months · ${summaryRecords.length} responses`
+        : `${datesChosen ? `${from ? shortDay(from) : 'start'} – ${to ? shortDay(to) : 'latest'}` : 'all dates'} · ${pageRecords.length} response${pageRecords.length === 1 ? '' : 's'}`;
 
   return (
     <div
@@ -251,12 +253,11 @@ export default function PresentationMode({ records, allRecords, userId, currentU
             className="p-2 rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer">
             <ChevronRight className="w-4 h-4" />
           </button>
-          {dateRange && onDateRangeChange && <PresentationDates range={dateRange} onChange={onDateRangeChange} />}
           <button type="button" onClick={() => setShowPicker(v => !v)} aria-expanded={showPicker}
-            title="Choose which cases to present"
+            title="Choose the dates for every page and the cases to present"
             className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-sm cursor-pointer ${showPicker ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 text-slate-700 hover:bg-slate-50'}`}>
             <ListChecks className="w-4 h-4" aria-hidden />
-            <span className="hidden md:inline">Cases ({cases.length})</span>
+            <span className="hidden md:inline">Dates &amp; cases ({cases.length})</span>
           </button>
           <button type="button" onClick={download} disabled={downloading}
             title={`Download these slides as PowerPoint (${5 + cases.length} slides)`}
@@ -283,7 +284,7 @@ export default function PresentationMode({ records, allRecords, userId, currentU
 
       {/* Topics figures for the download, worked out off screen. */}
       <div hidden aria-hidden>
-        <TextAnalyticsDashboard userId={userId} vocRecords={records} slideOnly onIcccSlideData={onTopics} />
+        <TextAnalyticsDashboard userId={userId} vocRecords={pageRecords} slideOnly onIcccSlideData={onTopics} />
       </div>
 
       {/* Slide */}
@@ -294,7 +295,7 @@ export default function PresentationMode({ records, allRecords, userId, currentU
             <FacilitySlicer records={facilityBase} value={slideFilter} onChange={setSlideFilter} />
             <div className="flex-1 min-h-0">
               <PowerBiMirror
-                records={chartRecords}
+                records={pageRecords}
                 listRecords={facilityRecords}
                 chartWeeks={datesChosen ? 53 : 12}
                 compareRecords={allRecords ?? records}
@@ -307,16 +308,16 @@ export default function PresentationMode({ records, allRecords, userId, currentU
         ) : slide.kind === 'drivers' ? (
           // Many driver tables: normal text size, scroll down the page instead of shrinking.
           <div className="h-full overflow-y-auto">
-            <div className="max-w-[1400px] mx-auto"><DriverScores records={records} /></div>
+            <div className="max-w-[1400px] mx-auto"><DriverScores records={pageRecords} /></div>
           </div>
         ) : (
         <FitToScreen key={index} scroll={slide.kind === 'topics'}>
           {slide.kind === 'summary' && (
-            <ExecutiveOverview records={records} allRecords={allRecords} currentUser={currentUser} section="trends" presenting />
+            <ExecutiveOverview records={summaryRecords} allRecords={allRecords} currentUser={currentUser} section="trends" presenting />
           )}
-          {slide.kind === 'transactions' && <NpsByTransaction records={records} />}
+          {slide.kind === 'transactions' && <NpsByTransaction records={pageRecords} />}
 
-          {slide.kind === 'topics' && <TextAnalyticsDashboard userId={userId} vocRecords={records} slideOnly />}
+          {slide.kind === 'topics' && <TextAnalyticsDashboard userId={userId} vocRecords={pageRecords} slideOnly />}
           {slide.kind === 'case' && (
             slide.caseCount > 0 ? (
               <VocMatrixSlide key={slide.record.id} record={slide.record} />

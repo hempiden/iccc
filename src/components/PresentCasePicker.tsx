@@ -20,8 +20,10 @@ interface Props {
 /** Side panel: which NPS groups to present, and (optionally) exactly which cases. */
 export default function PresentCasePicker({ cases, choice, onChange, onClose }: Props) {
   const [query, setQuery] = useState('');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  const from = choice.from ?? '';
+  const to = choice.to ?? '';
+  const setFrom = (f: string) => onChange({ ...choice, from: f });
+  const setTo = (t: string) => onChange({ ...choice, to: t });
   const dated = useMemo(() => inDateRange(cases, from, to), [cases, from, to]);
   const pool = useMemo(() => casePool(dated, choice.groups), [dated, choice.groups]);
   const counts = useMemo(() => {
@@ -38,7 +40,7 @@ export default function PresentCasePicker({ cases, choice, onChange, onClose }: 
       ].map(p => ({ ...p, range: lastDays(cases, p.days) })),
     [cases],
   );
-  const setRange = (f: string, t: string) => { setFrom(f); setTo(t); };
+  const setRange = (f: string, t: string) => onChange({ ...choice, from: f, to: t });
   const ticked = useMemo(() => new Set(choice.picked), [choice.picked]);
 
   const q = query.trim().toLowerCase();
@@ -98,7 +100,7 @@ export default function PresentCasePicker({ cases, choice, onChange, onClose }: 
         </fieldset>
 
         <fieldset className="mt-3">
-          <legend className="text-xs font-medium text-slate-700 mb-1.5">Answered</legend>
+          <legend className="text-xs font-medium text-slate-700 mb-1.5">Dates <span className="font-normal text-slate-500">· every page except the Summary (last 13 months)</span></legend>
           <div className="flex flex-wrap gap-1.5">
             <button
               type="button"

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { casePool, presentedCases, readChoice } from '../presentCases';
+import { casePool, lastMonths, presentedCases, readChoice } from '../presentCases';
 import type { VoCRecord } from '../../types';
 
 const r = (id: string, likelihood: number, category: VoCRecord['category']): VoCRecord =>
@@ -19,7 +19,14 @@ describe('presentation cases', () => {
   });
   it('falls back to defaults on bad saved data', () => {
     expect(readChoice('{bad').groups).toEqual(['Detractor', 'Passive']);
-    expect(readChoice('{"groups":[],"picked":[1,"x"]}')).toEqual({ groups: ['Detractor', 'Passive'], picked: ['x'] });
+    expect(readChoice('{"groups":[],"picked":[1,"x"]}')).toEqual({ groups: ['Detractor', 'Passive'], picked: ['x'], from: '', to: '' });
+    expect(readChoice('{"groups":["Detractor"],"picked":[],"from":"2026-11-01","to":"bad"}')).toMatchObject({ from: '2026-11-01', to: '' });
+  });
+
+  it('summary shows the last 13 calendar months up to the newest response', () => {
+    const rec = (d: string) => ({ surveyId: d, responseDate: d } as unknown as VoCRecord);
+    const out = lastMonths([rec('2025-11-30'), rec('2025-12-01'), rec('2026-12-20')]);
+    expect(out.map(r => r.surveyId)).toEqual(['2025-12-01', '2026-12-20']);
   });
 });
 

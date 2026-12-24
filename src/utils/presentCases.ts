@@ -11,6 +11,9 @@ export interface PresentChoice {
   groups: NpsGroup[];
   /** Survey keys ticked to present. Empty = every case in the chosen groups. */
   picked: string[];
+  /** The one date filter of presentation mode ("YYYY-MM-DD", empty = all dates). Every page but the Summary follows it. */
+  from?: string;
+  to?: string;
 }
 
 export const caseKey = (r: VoCRecord) => String(r.surveyId || r.id);
@@ -50,7 +53,8 @@ export function readChoice(raw: string | null): PresentChoice {
     const v = raw ? JSON.parse(raw) : null;
     const groups = Array.isArray(v?.groups) ? v.groups.filter((g: unknown) => NPS_GROUPS.includes(g as NpsGroup)) : DEFAULT_GROUPS;
     const picked = Array.isArray(v?.picked) ? v.picked.filter((p: unknown) => typeof p === 'string') : [];
-    return { groups: groups.length ? groups : DEFAULT_GROUPS, picked };
+    const day = (x: unknown) => (typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : '');
+    return { groups: groups.length ? groups : DEFAULT_GROUPS, picked, from: day(v?.from), to: day(v?.to) };
   } catch {
     return { groups: DEFAULT_GROUPS, picked: [] };
   }
@@ -98,4 +102,13 @@ export function sliceRecords(records: VoCRecord[], f: SlideFilter): VoCRecord[] 
   return inDateRange(records, f.from, f.to).filter(
     r => (f.facility === 'All' || facilityOf(r) === f.facility) && (f.groups.length === 0 || f.groups.includes(groupOf(r))),
   );
+}
+
+/** The Summary slide: the last 13 calendar months up to the newest response (Piden), whatever the date filter. */
+export function lastMonths(records: VoCRecord[], months = 13): VoCRecord[] {
+  const times = records.map(r => responseDate(r)?.getTime()).filter((t): t is number => t !== undefined);
+  if (times.length === 0) return records;
+  const end = new Date(Math.max(...times));
+  const from = isoDay(new Date(end.getFullYear(), end.getMonth() - (months - 1), 1));
+  return inDateRange(records, from, isoDay(end));
 }
