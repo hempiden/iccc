@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, X, Maximize2, Minimize2, Link2, Check, ListChecks } from 'lucide-react';
+import { ChevronLeft, ChevronRight, X, Maximize2, Minimize2, Link2, Check, ListChecks, Download } from 'lucide-react';
 import { VoCRecord, ActionOwner } from '../types';
 import ExecutiveOverview from './ExecutiveOverview';
 import NpsByTransaction from './NpsByTransaction';
@@ -11,6 +11,8 @@ import FitToScreen from './FitToScreen';
 import PresentCasePicker from './PresentCasePicker';
 import FacilitySlicer from './FacilitySlicer';
 import { getUserPresentationKey } from '../data/storageKeys';
+import type { IcccSlideInput } from '../utils/textAnalyticsPptx';
+import { exportFailedMessage } from '../utils/pptxFile';
 import { NO_SLIDE_FILTER, PresentChoice, SlideFilter, presentedCases, readChoice, sliceRecords } from '../utils/presentCases';
 
 interface PresentationModeProps {
@@ -20,6 +22,8 @@ interface PresentationModeProps {
   userId: string;
   currentUser?: ActionOwner | null;
   onClose: () => void;
+  /** Start the PowerPoint download as soon as the slides are ready (from the dashboard's Export menu). */
+  autoDownload?: boolean;
 }
 
 type Slide =
@@ -32,7 +36,7 @@ const isClosed = (r: VoCRecord) => r.status === 'Completed' || (r.status as stri
  * Full-screen slide show of the dashboard. Every slide is the live chart, not a picture,
  * so pointing at a bar or a phrase still shows its numbers.
  */
-export default function PresentationMode({ records, allRecords, userId, currentUser, onClose }: PresentationModeProps) {
+export default function PresentationMode({ records, allRecords, userId, currentUser, onClose, autoDownload = false }: PresentationModeProps) {
   const closed = useMemo(() => records.filter(isClosed), [records]);
   // Which NPS groups and cases to present, remembered on this computer for this user.
   const choiceKey = getUserPresentationKey(userId);
@@ -96,6 +100,40 @@ export default function PresentationMode({ records, allRecords, userId, currentU
     }
   };
   const [isFull, setIsFull] = useState(false);
+
+  // PowerPoint download: the same pages as on screen, ticked cases only.
+  const topicsRef = useRef<IcccSlideInput | null>(null);
+  const [topicsSeen, setTopicsSeen] = useState(false);
+  const onTopics = useCallback((t: IcccSlideInput) => { topicsRef.current = t; setTopicsSeen(true); }, []);
+  const [downloading, setDownloading] = useState(false);
+  const download = useCallback(async () => {
+    setDownloading(true);
+    try {
+      const { exportPresentationDeck } = await import('../utils/presentationDeck');
+      await exportPresentationDeck({
+        records,
+        allRecords,
+        cases,
+        topics: topicsRef.current,
+        currentUser,
+        summaryOptions: { trendInterval: 'monthly', showLastYear: true },
+      });
+    } catch (err) {
+      console.error('Presentation download failed:', err);
+      alert(exportFailedMessage(err));
+    } finally {
+      setDownloading(false);
+    }
+  }, [records, allRecords, cases, currentUser]);
+  // Opened from the Export menu: wait for the topics figures (at most 8 s), then download once.
+  const autoDone = useRef(false);
+  useEffect(() => {
+    if (!autoDownload || autoDone.current) return;
+    const go = () => { if (!autoDone.current) { autoDone.current = true; void download(); } };
+    if (topicsSeen) { const t = window.setTimeout(go, 1500); return () => window.clearTimeout(t); }
+    const t = window.setTimeout(go, 8000);
+    return () => window.clearTimeout(t);
+  }, [autoDownload, topicsSeen, download]);
   const rootRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
 
@@ -215,6 +253,12 @@ export default function PresentationMode({ records, allRecords, userId, currentU
             <ListChecks className="w-4 h-4" aria-hidden />
             <span className="hidden md:inline">Cases ({cases.length})</span>
           </button>
+          <button type="button" onClick={download} disabled={downloading}
+            title={`Download these slides as PowerPoint (${5 + cases.length} slides)`}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-slate-200 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer">
+            <Download className="w-4 h-4" aria-hidden />
+            <span className="hidden md:inline">{downloading ? 'Preparing…' : 'Download slides'}</span>
+          </button>
           <button type="button" onClick={copyLink} aria-label="Copy link to this presentation" title="Copy link to this presentation"
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-slate-200 text-sm text-slate-700 hover:bg-slate-50 cursor-pointer">
             {copied ? <Check className="w-4 h-4 text-[#2E7D32]" aria-hidden /> : <Link2 className="w-4 h-4" aria-hidden />}
@@ -231,6 +275,11 @@ export default function PresentationMode({ records, allRecords, userId, currentU
           </button>
         </div>
       </header>
+
+      {/* Topics figures for the download, worked out off screen. */}
+      <div hidden aria-hidden>
+        <TextAnalyticsDashboard userId={userId} vocRecords={records} slideOnly onIcccSlideData={onTopics} />
+      </div>
 
       {/* Slide */}
       <div ref={bodyRef} className="flex-1 min-h-0 p-3 sm:p-4">

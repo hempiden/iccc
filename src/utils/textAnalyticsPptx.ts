@@ -77,6 +77,28 @@ export async function exportTextAnalyticsToPowerPoint(
   await savePresentation(pres, `DHL_VoC_Text_Analytics_Report_${dateStr}.pptx`);
 }
 
+/** What the ICCC+ topics slide needs, as the Text Analytics page computes it. */
+export interface IcccSlideInput {
+  topSubTopics: TopicAnalyticsItem[];
+  bottomSubTopics: TopicAnalyticsItem[];
+  overallMetrics: Parameters<typeof exportTextAnalyticsToPowerPoint>[3];
+  highlights: { top3: TopicHighlightSummary[]; bottom3: TopicHighlightSummary[] };
+  dateRangeText: string;
+}
+
+/** Adds the ICCC+ top and bottom topics slide to a deck that is being built elsewhere. */
+export function addIcccSlide(pres: pptxgen, input: IcccSlideInput, slideNumber: number): void {
+  addICCCExecutiveSlide(
+    pres,
+    input.topSubTopics.slice(0, 4),
+    input.bottomSubTopics.slice(0, 4),
+    input.overallMetrics,
+    input.highlights,
+    slideNumber,
+    input.dateRangeText,
+  );
+}
+
 // =========================================================================
 // 1. COVER SLIDE
 // =========================================================================

@@ -59,7 +59,7 @@ import { getEnrichedTopicSentimentRecords } from '../utils/textAnalyticsSeedData
 import {
   syncTopicRecordsWithVoCLookup
 } from '../utils/vocDateLookup';
-import { exportTextAnalyticsToPowerPoint } from '../utils/textAnalyticsPptx';
+import { exportTextAnalyticsToPowerPoint, IcccSlideInput } from '../utils/textAnalyticsPptx';
 import { ImpactDivergingChart, toImpactBars } from './charts/ImpactDivergingChart';
 import { concernGroups, responseKey, responseText, type AiMatches } from '../utils/concerns';
 import { matchConcerns } from '../utils/concernAi';
@@ -80,11 +80,13 @@ interface TextAnalyticsDashboardProps {
   onTabChange?: (tab: AnalyticsTab) => void;
   /** Render only the ICCC+ Top and Bottom Topics slide (presentation mode). */
   slideOnly?: boolean;
+  /** Receives the ICCC+ slide's figures whenever they change (presentation deck download). */
+  onIcccSlideData?: (input: IcccSlideInput) => void;
 }
 
 type AnalyticsTab = 'top_bottom' | 'summary' | 'iccc' | 'upload';
 
-export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ userId, vocRecords, onBackToVoC, onOpenUpload, tab: tabProp, onTabChange, slideOnly = false }) => {
+export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ userId, vocRecords, onBackToVoC, onOpenUpload, tab: tabProp, onTabChange, slideOnly = false, onIcccSlideData }) => {
   const topicStorageKey = getUserTopicStorageKey(userId);
   const highlightsStorageKey = getUserHighlightsStorageKey(userId);
   const startDateStorageKey = getUserDateFilterKey(userId, 'start');
@@ -980,17 +982,11 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
     });
   }, [filteredRecords, selectedSentiment, selectedParentTopic, selectedSubTopic, searchQuery]);
 
-  // PowerPoint Export Handlers
-  const handleExportPPTX = async (option: 'all' | 'top_bottom' | 'summary' | 'iccc') => {
-    setExportMenuOpen(false);
-    setExportError(null);
-    try {
-      setIsExporting(true);
-      await exportTextAnalyticsToPowerPoint(
-        analytics.topSubTopics,
-        analytics.bottomSubTopics,
-        analytics.parentTopics,
-        {
+  // The ICCC+ slide's figures, shared by this page's download and the presentation deck.
+  const icccInput = useMemo<IcccSlideInput>(() => ({
+    topSubTopics: analytics.topSubTopics,
+    bottomSubTopics: analytics.bottomSubTopics,
+    overallMetrics: {
           totalRecords: analytics.totalRecords,
           overallPosPercent: analytics.overallPosPercent,
           overallNegPercent: analytics.overallNegPercent,
@@ -1001,7 +997,7 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
           totalMix: analytics.totalMix,
           totalNeu: analytics.totalNeu
         },
-        {
+    highlights: {
           top3: effectiveTopHighlights.map(eh => ({
             topic: eh.topic,
             parentTopic: eh.parentTopic,
@@ -1019,8 +1015,24 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
             subTopicHighlights: eh.subTopicHighlights
           }))
         },
+    dateRangeText: formatDateRangeDisplay(startDate, endDate),
+  }), [analytics, effectiveTopHighlights, effectiveBottomHighlights, startDate, endDate]);
+  useEffect(() => { onIcccSlideData?.(icccInput); }, [icccInput, onIcccSlideData]);
+
+  // PowerPoint Export Handlers
+  const handleExportPPTX = async (option: 'all' | 'top_bottom' | 'summary' | 'iccc') => {
+    setExportMenuOpen(false);
+    setExportError(null);
+    try {
+      setIsExporting(true);
+      await exportTextAnalyticsToPowerPoint(
+        icccInput.topSubTopics,
+        icccInput.bottomSubTopics,
+        analytics.parentTopics,
+        icccInput.overallMetrics,
+        icccInput.highlights,
         option,
-        formatDateRangeDisplay(startDate, endDate)
+        icccInput.dateRangeText
       );
     } catch (err) {
       console.error('Failed to export PPTX:', err);
