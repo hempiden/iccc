@@ -4,7 +4,7 @@
 
 import React, { useMemo } from 'react';
 import { VoCRecord } from '../types';
-import { LOW_SAMPLE, TRANSACTION_TYPES, dataPeriod, formatNps, formatPeriod, transactionStats, type TransactionRow } from '../data/metrics';
+import { LOW_SAMPLE, TRANSACTION_TYPES, dataPeriod, formatNps, formatPeriod, transactionStats, transactionYearOnYear, type TransactionRow } from '../data/metrics';
 import { ChartCard, DataTable, Legend, LowSample, PALETTE } from './charts/ChartKit';
 
 const W = 1000;
@@ -39,14 +39,31 @@ export function npsFloor(values: (number | null)[]): number {
   return Math.floor(min / 20) * 20;
 }
 
+export type LastYearNps = Map<string, { n: number; nps: number | null }>;
+
+/** "+5.2 pts vs last year (+40.0)" or "no responses last year" */
+export function vsLastYear(nps: number | null, ly?: { n: number; nps: number | null }): string {
+  if (!ly || ly.n === 0 || ly.nps === null) return 'no responses in the same days last year';
+  if (nps === null) return `last year ${formatNps(ly.nps)}`;
+  const d = Math.round((nps - ly.nps) * 10) / 10;
+  const sign = d > 0 ? '+' : d < 0 ? '−' : '±';
+  return `${sign}${Math.abs(d).toFixed(1)} pts vs last year (${formatNps(ly.nps)})`;
+}
+
 interface ChartProps {
   rows: TransactionRow[];
   selected?: string | null;
   onSelect?: (name: string) => void;
+  /** NPS for the same days last year, drawn as a dashed line. */
+  lastYear?: LastYearNps | null;
 }
 
-export function NpsMixLineChart({ rows, selected, onSelect }: ChartProps) {
-  const lo = npsFloor(rows.map(r => r.nps));
+export function NpsMixLineChart({ rows, selected, onSelect, lastYear }: ChartProps) {
+  const lyOf = (name: string) => {
+    const v = lastYear?.get(name);
+    return v && v.n > 0 && v.nps !== null ? v.nps : null;
+  };
+  const lo = npsFloor([...rows.map(r => r.nps), ...rows.map(r => lyOf(r.name))]);
   const span = 100 - lo;
   const y = (v: number) => TOP + ((100 - v) / span) * PLOT_H;
   const zeroY = y(0);
@@ -56,6 +73,8 @@ export function NpsMixLineChart({ rows, selected, onSelect }: ChartProps) {
   const cx = (i: number) => PAD_L + colW * (i + 0.5);
   const maxLines = Math.max(1, ...rows.map(r => wrapLabel(r.name).length));
   const H = TOP + PLOT_H + 14 + maxLines * LABEL_LINE + 18;
+  // labels sit under the whole plot, also when the NPS axis goes below 0
+  const baseY = y(lo);
 
   const leftTicks = [0, 20, 40, 60, 80, 100];
   const rightTicks: number[] = [];
@@ -69,6 +88,23 @@ export function NpsMixLineChart({ rows, selected, onSelect }: ChartProps) {
 
   const points = rows.map((r, i) => (r.nps === null ? null : { x: cx(i), y: y(r.nps), r }));
   const path = points
+    .filter((p): p is NonNullable<typeof p> => p !== null)
+    .map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`)
+    .join(' ');
+  const lyPoints = lastYear
+    ? rows.map((r, i) => {
+        const v = lyOf(r.name);
+        return v === null ? null : { x: cx(i), y: y(v), v, r };
+      })
+    : [];
+  // When last year's point sits just above this year's, this year's label goes under its point
+  // and last year's above, so the two never overlap. Otherwise this year above, last year below.
+  const flipped = (i: number) => {
+    const ly = lyPoints[i];
+    const cur = points[i];
+    return Boolean(ly && cur && ly.y <= cur.y && cur.y - ly.y < 44);
+  };
+  const lyPath = lyPoints
     .filter((p): p is NonNullable<typeof p> => p !== null)
     .map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`)
     .join(' ');
@@ -108,7 +144,7 @@ export function NpsMixLineChart({ rows, selected, onSelect }: ChartProps) {
           let acc = 0;
           const x = cx(i) - barW / 2;
           const dim = selected && selected !== r.name;
-          const tip = `${r.name}: NPS ${formatNps(r.nps)}, ${r.n} responses: ${pct1(r.promoterPct)}% promoters, ${pct1(r.passivePct)}% passives, ${pct1(r.detractorPct)}% detractors`;
+          const tip = `${r.name}: NPS ${formatNps(r.nps)}${lastYear ? ` (${vsLastYear(r.nps, lastYear.get(r.name))})` : ''}, ${r.n} responses: ${pct1(r.promoterPct)}% promoters, ${pct1(r.passivePct)}% passives, ${pct1(r.detractorPct)}% detractors`;
           return (
             <g
               key={r.name}
@@ -141,13 +177,13 @@ export function NpsMixLineChart({ rows, selected, onSelect }: ChartProps) {
                 );
               })}
               {wrapLabel(r.name).map((line, li) => (
-                <text key={li} x={cx(i)} y={zeroY + 18 + li * LABEL_LINE} textAnchor="middle" fontSize={11} fill="#334155">
+                <text key={li} x={cx(i)} y={baseY + 18 + li * LABEL_LINE} textAnchor="middle" fontSize={11} fill="#334155">
                   {line}
                 </text>
               ))}
               <text
                 x={cx(i)}
-                y={zeroY + 18 + wrapLabel(r.name).length * LABEL_LINE + 2}
+                y={baseY + 18 + wrapLabel(r.name).length * LABEL_LINE + 2}
                 textAnchor="middle"
                 fontSize={10}
                 fill={r.n < LOW_SAMPLE ? '#92400e' : '#94a3b8'}
@@ -158,14 +194,28 @@ export function NpsMixLineChart({ rows, selected, onSelect }: ChartProps) {
           );
         })}
 
+        {/* last year's NPS, same days */}
+        {lyPath && <path d={lyPath} fill="none" stroke="#64748b" strokeWidth={2} strokeDasharray="6 5" pointerEvents="none" />}
+        {lyPoints.map((p, i) =>
+          p ? (
+            <g key={`ly${p.r.name}`} pointerEvents="none">
+              <circle cx={p.x} cy={p.y} r={4.5} fill="#fff" stroke="#64748b" strokeWidth={2} />
+              <rect x={p.x - 19} y={p.y + (flipped(i) ? -22 : 6)} width={38} height={15} rx={7.5} fill="#fff" stroke="#94a3b8" strokeDasharray="3 2" />
+              <text x={p.x} y={p.y + (flipped(i) ? -11 : 17)} textAnchor="middle" fontSize={10.5} fontWeight={600} fill="#475569">
+                {formatNps(p.v)}
+              </text>
+            </g>
+          ) : null,
+        )}
+
         {/* NPS line */}
         {path && <path d={path} fill="none" stroke="#0f172a" strokeWidth={2} pointerEvents="none" />}
-        {points.map(p =>
+        {points.map((p, i) =>
           p ? (
             <g key={p.r.name} pointerEvents="none">
               <circle cx={p.x} cy={p.y} r={5.5} fill="#0f172a" stroke="#fff" strokeWidth={2} />
-              <rect x={p.x - 24} y={p.y - 25} width={48} height={18} rx={9} fill="#fff" stroke="#0f172a" strokeWidth={1} />
-              <text x={p.x} y={p.y - 12} textAnchor="middle" fontSize={12} fontWeight={700} fill="#0f172a">
+              <rect x={p.x - 24} y={p.y + (flipped(i) ? 8 : -25)} width={48} height={18} rx={9} fill="#fff" stroke="#0f172a" strokeWidth={1} />
+              <text x={p.x} y={p.y + (flipped(i) ? 21 : -12)} textAnchor="middle" fontSize={12} fontWeight={700} fill="#0f172a">
                 {formatNps(p.r.nps)}
               </text>
             </g>
@@ -177,7 +227,8 @@ export function NpsMixLineChart({ rows, selected, onSelect }: ChartProps) {
           { color: PALETTE.promoter, label: 'Promoters (9–10)' },
           { color: PALETTE.passive, label: 'Passives (7–8)' },
           { color: PALETTE.detractor, label: 'Detractors (0–6)' },
-          { color: '#0f172a', label: 'NPS (right axis)' },
+          { color: '#0f172a', label: lastYear ? 'NPS this year (right axis)' : 'NPS (right axis)' },
+          ...(lastYear ? [{ color: '#64748b', label: 'NPS same days last year (dashed)' }] : []),
         ]}
       />
     </div>
@@ -191,14 +242,21 @@ interface CardProps {
 }
 
 export default function NpsByTransaction({ records, selected, onSelect }: CardProps) {
+  const yoy = useMemo(() => transactionYearOnYear(records), [records]);
+  const [compare, setCompare] = React.useState(true);
+  const showLy = compare && yoy !== null;
+  const shown = showLy ? yoy.current : records;
+  const lastYear = showLy ? yoy.lastYear : null;
   const rows = useMemo(() => {
     const order = new Map<string, number>(TRANSACTION_TYPES.map((t, i) => [t, i]));
-    return transactionStats(records)
+    return transactionStats(shown)
       .filter(r => r.n > 0)
       .sort((a, b) => (order.get(a.name) ?? 99) - (order.get(b.name) ?? 99) || b.n - a.n);
-  }, [records]);
+  }, [shown]);
 
-  const meta = `${formatPeriod(dataPeriod(records))} · ${records.length} response${records.length === 1 ? '' : 's'}`;
+  const meta = showLy
+    ? `${yoy.label} vs same days ${yoy.lastYearLabel.slice(-4)} · ${shown.length} response${shown.length === 1 ? '' : 's'} this year`
+    : `${formatPeriod(dataPeriod(records))} · ${records.length} response${records.length === 1 ? '' : 's'}`;
   const empty = rows.length === 0 ? 'No responses in this period yet. Change the filters or upload a survey file.' : undefined;
   const solid = rows.filter(r => r.nps !== null && r.n >= LOW_SAMPLE).sort((a, b) => (b.nps ?? 0) - (a.nps ?? 0));
   const summary =
@@ -207,24 +265,49 @@ export default function NpsByTransaction({ records, selected, onSelect }: CardPr
           solid[solid.length - 1].nps,
         )}).`
       : undefined;
+  const moves = showLy
+    ? rows
+        .map(r => ({ r, ly: lastYear!.get(r.name) }))
+        .filter(x => x.r.nps !== null && x.r.n >= LOW_SAMPLE && x.ly && x.ly.n >= LOW_SAMPLE && x.ly.nps !== null)
+        .map(x => ({ name: x.r.name, d: (x.r.nps as number) - (x.ly!.nps as number) }))
+        .sort((a, b) => b.d - a.d)
+    : [];
+  const fmtD = (d: number) => `${d >= 0 ? '+' : '−'}${Math.abs(d).toFixed(1)} pts`;
+  const moveText =
+    moves.length >= 2
+      ? ` Biggest gain vs last year: ${moves[0].name} (${fmtD(moves[0].d)}). Biggest drop: ${moves[moves.length - 1].name} (${fmtD(moves[moves.length - 1].d)}).`
+      : '';
   const select = onSelect ? (name: string) => onSelect(selected === name ? null : name) : undefined;
 
   return (
     <ChartCard
       title="NPS by transaction"
       meta={meta}
-      summary={summary}
+      summary={summary || moveText ? `${summary ?? ''}${moveText}`.trim() : undefined}
+      actions={
+        yoy ? (
+          <label className="flex items-center gap-1.5 text-xs font-medium text-slate-600 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={compare}
+              onChange={e => setCompare(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-slate-300 accent-slate-700 cursor-pointer"
+            />
+            Compare last year
+          </label>
+        ) : undefined
+      }
       empty={empty}
       chart={
         <>
-          <NpsMixLineChart rows={rows} selected={selected} onSelect={select} />
+          <NpsMixLineChart rows={rows} selected={selected} onSelect={select} lastYear={lastYear} />
           {select && <p className="mt-2 text-xs text-slate-500">Select a column to filter the whole dashboard.</p>}
         </>
       }
       table={
         <DataTable
-          head={['Transaction', 'Promoters %', 'Passives %', 'Detractors %', 'NPS', 'Responses']}
-          numeric={[1, 2, 3, 4, 5]}
+          head={['Transaction', 'Promoters %', 'Passives %', 'Detractors %', 'NPS', ...(showLy ? ['NPS last year', 'Change (pts)'] : []), 'Responses']}
+          numeric={showLy ? [1, 2, 3, 4, 5, 6, 7] : [1, 2, 3, 4, 5]}
           rows={rows.map(r => [
             <>
               {r.name} <LowSample n={r.n} />
@@ -233,6 +316,13 @@ export default function NpsByTransaction({ records, selected, onSelect }: CardPr
             pct1(r.passivePct),
             pct1(r.detractorPct),
             formatNps(r.nps),
+            ...(showLy
+              ? (() => {
+                  const ly = lastYear!.get(r.name);
+                  const lyN = ly && ly.n > 0 ? ly.nps : null;
+                  return [formatNps(lyN), r.nps !== null && lyN !== null ? fmtD(r.nps - lyN) : '—'];
+                })()
+              : []),
             r.n,
           ])}
         />
