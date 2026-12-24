@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   FileSpreadsheet,
+  Activity,
   Download,
   Upload,
   RefreshCw,
@@ -1050,48 +1051,63 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
 
   return (
     <div className="min-h-screen bg-slate-100 flex flex-col font-sans">
-      {/* Top Banner Navigation */}
-      <header className="bg-slate-900 text-white shadow-md border-b border-slate-800 sticky top-0 z-30">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-500 flex items-center justify-center text-slate-950 font-black text-xl shadow-lg">
-              AI
+      {/* Same white header as Case CRM, so both pages read as one platform */}
+      <header className="bg-white border-b border-slate-200 shadow-xs sticky top-0 z-30 print:hidden">
+        <nav className="h-16 flex items-center justify-between gap-4 px-6">
+          <div className="flex items-center gap-6 min-w-0">
+            <div className="flex items-center gap-2.5 shrink-0">
+              <img
+                src="https://1000logos.net/wp-content/uploads/2018/08/DHL-emblem.jpg"
+                alt="DHL Logo"
+                referrerPolicy="no-referrer"
+                className="h-8 w-auto object-contain rounded-md"
+              />
+              <span className="font-extrabold text-base tracking-tight text-slate-800 uppercase">Voice Portal</span>
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-lg font-bold text-white tracking-tight">
-                  VoC AI Text & Topic Analytics
-                </h1>
-                <span className="text-xs bg-red-600 text-white px-2 py-0.5 rounded-full font-semibold">
-                  DHL Express Cambodia
-                </span>
-              </div>
-              <p className="text-xs text-slate-400">
-                Driver Impact Analysis, Sentiment Scores & ICCC+ Executive Synthesis
-              </p>
+
+            <div className="hidden sm:flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+              {onBackToVoC && (
+                <button
+                  type="button"
+                  onClick={onBackToVoC}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer text-slate-500 hover:text-slate-800"
+                >
+                  <Activity className="w-3.5 h-3.5 text-amber-500" aria-hidden />
+                  <span>Case CRM</span>
+                </button>
+              )}
+              <button
+                type="button"
+                aria-current="page"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-800 shadow-xs border border-slate-200/40"
+              >
+                <Presentation className="w-3.5 h-3.5 text-red-500" aria-hidden />
+                <span>AI Text Analytics</span>
+              </button>
+              {onOpenUpload && (
+                <button
+                  type="button"
+                  onClick={onOpenUpload}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer text-slate-500 hover:text-slate-800"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-amber-500" aria-hidden />
+                  <span>Upload Center</span>
+                </button>
+              )}
             </div>
           </div>
 
-          {/* Action Toolbar */}
-          <div className="flex items-center flex-wrap gap-2">
-            {onBackToVoC && (
-              <button
-                onClick={onBackToVoC}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 transition"
-              >
-                ← Back to Case CRM
-              </button>
-            )}
-
+          <div className="flex items-center gap-2 shrink-0">
             {/* PowerPoint Export Dropdown */}
             <div className="relative group">
               <button
+                type="button"
                 disabled={isExporting}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-sm transition disabled:opacity-50"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-950 bg-[#FFCC00] hover:bg-amber-300 rounded-xl transition-all cursor-pointer shadow-2xs disabled:opacity-50"
               >
-                <Presentation className="w-4 h-4 text-red-700" />
-                {isExporting ? 'Generating PPTX...' : 'Download PPTX'}
-                <ChevronDown className="w-3.5 h-3.5 opacity-70" />
+                <Presentation className="w-3.5 h-3.5 text-[#CC0000]" aria-hidden />
+                <span className="hidden sm:inline">{isExporting ? 'Generating PPTX...' : 'Download PPTX'}</span>
+                <ChevronDown className="w-3.5 h-3.5 opacity-70" aria-hidden />
               </button>
               <div className="absolute right-0 mt-1 w-64 bg-white text-slate-800 rounded-xl shadow-2xl border border-slate-200 py-1.5 hidden group-hover:block z-50 animate-fadeIn">
                 <button
@@ -1127,23 +1143,29 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
 
             {/* Excel Download */}
             <button
+              type="button"
               onClick={handleExportExcel}
-              className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-700 hover:bg-emerald-600 text-white shadow-sm transition"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-700 bg-emerald-50 hover:bg-emerald-100 hover:text-emerald-900 border border-emerald-200/80 rounded-xl transition-all cursor-pointer shadow-2xs"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5" />
-              Export Excel
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" aria-hidden />
+              <span className="hidden sm:inline">Export Excel</span>
             </button>
           </div>
-        </div>
+        </nav>
 
-        {/* View Switcher Tabs */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center gap-2 pt-1 pb-0 overflow-x-auto border-t border-slate-800/80">
+        {/* Page title + view switcher, light like the rest of the portal */}
+        <div className="px-6 flex flex-wrap items-end justify-between gap-x-6 border-t border-slate-100">
+          <div className="py-2">
+            <h1 className="text-sm font-black text-slate-800 tracking-tight">AI Text &amp; Topic Analytics</h1>
+            <p className="text-[11px] text-slate-500">Driver impact, sentiment scores and ICCC+ executive synthesis</p>
+          </div>
+          <div className="flex items-center gap-1 overflow-x-auto" role="tablist" aria-label="Analytics views">
           <button
             onClick={() => setActiveTab('top_bottom')}
-            className={`px-4 py-2.5 text-xs font-bold border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${
+            className={`px-3 py-2.5 text-xs font-bold border-b-[3px] cursor-pointer transition flex items-center gap-1.5 whitespace-nowrap ${
               activeTab === 'top_bottom'
-                ? 'border-amber-400 text-amber-300 bg-slate-800/60'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
+                ? 'border-[#FFCC00] text-slate-900'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
             <BarChart3 className="w-4 h-4" />
@@ -1152,10 +1174,10 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
 
           <button
             onClick={() => setActiveTab('summary')}
-            className={`px-4 py-2.5 text-xs font-bold border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${
+            className={`px-3 py-2.5 text-xs font-bold border-b-[3px] cursor-pointer transition flex items-center gap-1.5 whitespace-nowrap ${
               activeTab === 'summary'
-                ? 'border-amber-400 text-amber-300 bg-slate-800/60'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
+                ? 'border-[#FFCC00] text-slate-900'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
             <Layers className="w-4 h-4" />
@@ -1164,25 +1186,17 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
 
           <button
             onClick={() => setActiveTab('iccc')}
-            className={`px-4 py-2.5 text-xs font-bold border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${
+            className={`px-3 py-2.5 text-xs font-bold border-b-[3px] cursor-pointer transition flex items-center gap-1.5 whitespace-nowrap ${
               activeTab === 'iccc'
-                ? 'border-red-500 text-red-400 bg-slate-800/60'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
+                ? 'border-[#CC0000] text-slate-900'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
             <Presentation className="w-4 h-4" />
             3. ICCC+ Executive Slide (Screenshot 3)
           </button>
 
-          {onOpenUpload && (
-            <button
-              onClick={onOpenUpload}
-              className="px-4 py-2.5 text-xs font-bold border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition flex items-center gap-1.5 whitespace-nowrap"
-            >
-              <Upload className="w-4 h-4" aria-hidden />
-              Upload in Upload Center ({records.length.toLocaleString()} phrases)
-            </button>
-          )}
+          </div>
         </div>
       </header>
 

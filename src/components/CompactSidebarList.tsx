@@ -20,6 +20,9 @@ interface CompactSidebarListProps {
   channelFilter: string;
   setChannelFilter: (channel: string) => void;
   uniqueChannels: string[];
+  facilityFilter?: string;
+  setFacilityFilter?: (facility: string) => void;
+  uniqueFacilities?: string[];
   transactionFilter?: string;
   setTransactionFilter?: (tx: string) => void;
   uniqueTransactions?: string[];
@@ -43,6 +46,9 @@ export default function CompactSidebarList({
   channelFilter,
   setChannelFilter,
   uniqueChannels,
+  facilityFilter = 'All',
+  setFacilityFilter,
+  uniqueFacilities = [],
   transactionFilter = 'All',
   setTransactionFilter,
   uniqueTransactions = [],
@@ -91,6 +97,7 @@ export default function CompactSidebarList({
       category: categoryFilter,
       status: statusFilter,
       channel: channelFilter,
+      facility: facilityFilter !== 'All' ? facilityFilter : undefined,
       transaction: transactionFilter !== 'All' ? transactionFilter : undefined,
       dateRange: `${formatDateShort(sliderStart)} - ${formatDateShort(sliderEnd)}`,
       searchQuery: searchQuery || undefined,
@@ -205,6 +212,31 @@ export default function CompactSidebarList({
             ))}
           </div>
         </div>
+
+        {/* Interaction Facility slicer */}
+        {setFacilityFilter && uniqueFacilities.length > 0 && (
+          <div className="space-y-1" role="group" aria-label="Interaction Facility">
+            <label className="block text-[9px] font-black text-slate-400 uppercase tracking-wider">Interaction Facility</label>
+            <div className="grid grid-cols-4 gap-1 text-[9px]">
+              {['All', ...uniqueFacilities].map((fac) => (
+                <button
+                  key={fac}
+                  type="button"
+                  aria-pressed={facilityFilter === fac}
+                  onClick={() => setFacilityFilter(fac)}
+                  className={`py-1 rounded-md font-bold transition-all cursor-pointer text-center border truncate px-0.5 ${
+                    facilityFilter === fac
+                      ? 'bg-slate-800 text-white border-slate-800 shadow-xs'
+                      : 'bg-white text-slate-600 hover:bg-slate-50 border-slate-200'
+                  }`}
+                  title={fac}
+                >
+                  {fac}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Feedback Channel filter */}
         <div className="space-y-1">
@@ -473,7 +505,8 @@ export default function CompactSidebarList({
                 <span className="text-[9px] text-slate-500 truncate block">
                   {categoryFilter !== 'All' ? `[${categoryFilter}] ` : ''}
                   {statusFilter !== 'All' ? `[${statusFilter}] ` : ''}
-                  {channelFilter !== 'All' ? `[${channelFilter}]` : ''}
+                  {channelFilter !== 'All' ? `[${channelFilter}] ` : ''}
+                  {facilityFilter !== 'All' ? `[${facilityFilter}]` : ''}
                 </span>
               </div>
               <button

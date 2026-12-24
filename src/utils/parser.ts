@@ -400,3 +400,11 @@ export function surveyOfFacility(facility: string | undefined | null): SurveyCha
   if (f.includes('GTW')) return 'GTW';
   return null;
 }
+
+export const FACILITY_NOT_SET = 'Not set';
+
+/** A response's Interaction Facility as shown in the slicer (e.g. "PNHSVC"). */
+export function facilityOf(r: { interaction?: string }): string {
+  const f = String(r.interaction ?? '').trim().toUpperCase();
+  return f || FACILITY_NOT_SET;
+}
