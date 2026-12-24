@@ -63,6 +63,12 @@ export default function PresentationMode({ records, allRecords, userId, currentU
   const [slideFilter, setSlideFilter] = useState<SlideFilter>(NO_SLIDE_FILTER);
   const facilityBase = cases.length ? cases : records;
   const facilityRecords = useMemo(() => sliceRecords(facilityBase, slideFilter), [facilityBase, slideFilter]);
+  // Charts: every response at every facility, in the chosen dates (else the last 12 weeks), vs last year.
+  const chartRecords = useMemo(
+    () => sliceRecords(records, { ...NO_SLIDE_FILTER, from: slideFilter.from, to: slideFilter.to }),
+    [records, slideFilter.from, slideFilter.to],
+  );
+  const datesChosen = Boolean(slideFilter.from || slideFilter.to);
 
   const [index, setIndex] = useState(0);
   const last = slides.length - 1;
@@ -233,14 +239,15 @@ export default function PresentationMode({ records, allRecords, userId, currentU
           <div className="h-full max-w-[1600px] mx-auto flex flex-col">
             <FacilitySlicer records={facilityBase} value={slideFilter} onChange={setSlideFilter} />
             <div className="flex-1 min-h-0">
-              {facilityRecords.length ? (
-                <PowerBiMirror records={facilityRecords} currentUser={currentUser} onSelectRecord={openCase} fillHeight />
-              ) : (
-                <div className="h-full flex flex-col items-center justify-center gap-2 bg-white border border-slate-200 rounded-xl text-sm text-slate-600">
-                  No responses match these filters.
-                  <button type="button" onClick={() => setSlideFilter(NO_SLIDE_FILTER)} className="font-semibold text-slate-900 underline cursor-pointer">Clear filters</button>
-                </div>
-              )}
+              <PowerBiMirror
+                records={chartRecords}
+                listRecords={facilityRecords}
+                chartWeeks={datesChosen ? 53 : 12}
+                compareRecords={allRecords ?? records}
+                currentUser={currentUser}
+                onSelectRecord={openCase}
+                fillHeight
+              />
             </div>
           </div>
         ) : slide.kind === 'drivers' ? (

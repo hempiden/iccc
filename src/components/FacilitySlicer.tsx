@@ -102,6 +102,11 @@ export default function FacilitySlicer({ records, value, onChange }: Props) {
         })}
       </fieldset>
 
+      <p className="basis-full text-[11px] text-slate-500 -mt-1">
+        Facility and NPS category narrow the cases below. The charts always show every response at all three facilities{' '}
+        (the dates above, or the last 12 weeks), with last year's count for the same week.
+      </p>
+
       {active && (
         <button type="button" onClick={() => onChange(NO_SLIDE_FILTER)}
           className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer">
