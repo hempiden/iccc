@@ -13,6 +13,7 @@ import { exportActionMatrixSlideToPowerPoint } from '../utils/pptxExport';
 import { exportFailedMessage } from '../utils/pptxFile';
 import MetricCards from './MetricCards';
 import Timeline from './Timeline';
+import TimelineLogReference from './TimelineLogReference';
 
 interface CustomerDetailProps {
   record: VoCRecord;
@@ -1087,24 +1088,7 @@ ${editTimeline.map((t, idx) => `[${idx + 1}] ${t.timestamp} - ${t.action} (PIC: 
       </div>
 
       {/* Excel Sourced Log Reference Panel */}
-      <div className="mt-6 bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs print:hidden">
-        <details className="group">
-          <summary className="flex justify-between items-center p-5 cursor-pointer font-bold text-sm text-slate-800 hover:bg-slate-50/50 select-none">
-            <div className="flex items-center gap-2">
-              <Clipboard className="w-4 h-4 text-slate-500" />
-              <span>📋 Reference: Excel Sourced Timeline Log ({editTimeline.length} events)</span>
-            </div>
-            <span className="text-xs font-bold text-slate-400 group-open:rotate-180 transition-transform duration-200">
-              ▼
-            </span>
-          </summary>
-          <div className="p-6 border-t border-slate-100 bg-slate-50/30">
-            <div className="bg-white rounded-xl border border-slate-200/60 p-4 max-h-[350px] overflow-y-auto">
-              <Timeline events={editTimeline} />
-            </div>
-          </div>
-        </details>
-      </div>
+      <TimelineLogReference events={editTimeline} className="mt-6" />
 
       {/* Save Success Banner */}
       {isSavedNotify && (
