@@ -127,6 +127,7 @@ export function NpsTrendCard({
   const lyLine = lyPoints.map(p => `${(p.x * 10).toFixed(2)},${((100 - p.y) * 10).toFixed(2)}`).join(' ');
 
   const labelEvery = n <= 14;
+  const [hover, setHover] = React.useState<number | null>(null);
 
   return (
     <section aria-label={title} className={`bg-white p-5 rounded-xl border border-slate-200 shadow-xs flex flex-col justify-between min-h-[300px] ${className}`}>
@@ -200,7 +201,14 @@ export function NpsTrendCard({
                         : `Last year (${b.lastYear.label}): no responses`
                       : '';
                   return (
-                    <div key={b.key} className="flex-1 min-w-0 h-full flex items-end justify-center relative group">
+                    <div
+                      key={b.key}
+                      className="flex-1 min-w-0 h-full flex items-end justify-center relative"
+                      onMouseEnter={() => setHover(idx)}
+                      onMouseLeave={() => setHover(h => (h === idx ? null : h))}
+                      onFocus={() => setHover(idx)}
+                      onBlur={() => setHover(h => (h === idx ? null : h))}
+                    >
                       <div
                         tabIndex={0}
                         aria-label={lyTip ? `${tip}. ${lyTip}` : tip}
@@ -229,40 +237,6 @@ export function NpsTrendCard({
                         )}
                       </div>
 
-                      <div
-                        aria-hidden
-                        className={`opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 absolute top-1 ${
-                          idx === 0 ? 'left-0' : idx === n - 1 ? 'right-0' : 'left-1/2 -translate-x-1/2'
-                        } bg-slate-800 text-white text-[10px] font-medium px-2.5 py-1.5 rounded shadow-lg z-40 transition-opacity pointer-events-none whitespace-nowrap leading-relaxed`}
-                      >
-                        <div className="font-bold">
-                          {b.fullLabel} ({b.n} survey{b.n === 1 ? '' : 's'})
-                        </div>
-                        {b.n ? (
-                          <>
-                            <div className="font-bold">NPS {formatNps(b.nps)}</div>
-                            {[
-                              { label: 'Promoters', dot: 'bg-[#7CBE34]', count: b.promoters, pct: b.promoterPct },
-                              { label: 'Passives', dot: 'bg-[#FFCC00]', count: b.passives, pct: b.passivePct },
-                              { label: 'Detractors', dot: 'bg-[#CC0000]', count: b.detractors, pct: b.detractorPct },
-                            ].map(r => (
-                              <div key={r.label} className="flex items-center gap-1.5 tabular-nums">
-                                <span className={`w-2 h-2 rounded-full ${r.dot}`} />
-                                <span className="flex-1">{r.label}</span>
-                                <span className="font-bold pl-3">{r.count}</span>
-                                <span className="text-slate-300 w-11 text-right">{r.pct.toFixed(1)}%</span>
-                              </div>
-                            ))}
-                          </>
-                        ) : (
-                          <div>No responses</div>
-                        )}
-                        {lyTip && (
-                          <div className="text-slate-300">
-                            {b.lastYear && b.lastYear.n ? `Last year ${formatNps(b.lastYear.nps)} (${b.lastYear.n})` : 'Last year: no responses'}
-                          </div>
-                        )}
-                      </div>
                     </div>
                   );
                 })}
@@ -297,6 +271,48 @@ export function NpsTrendCard({
                   </div>
                 ))}
               </div>
+              {hover !== null && buckets[hover] && (() => {
+                const hoverIdx = hover;
+                const b = buckets[hoverIdx];
+                const lyTip = showLastYear && b.lastYear ? 'ly' : '';
+                return (
+                  <div className="absolute inset-0 pointer-events-none z-50">
+                      <div
+                        aria-hidden
+                        style={hoverIdx === 0 ? { left: 0 } : hoverIdx === n - 1 ? { right: 0 } : { left: `${((hoverIdx + 0.5) / n) * 100}%` }}
+                        className={`absolute top-1 ${hoverIdx === 0 || hoverIdx === n - 1 ? '' : '-translate-x-1/2'} bg-slate-800 text-white text-[10px] font-medium px-2.5 py-1.5 rounded shadow-lg pointer-events-none whitespace-nowrap leading-relaxed`}
+                      >
+                        <div className="font-bold">
+                          {b.fullLabel} ({b.n} survey{b.n === 1 ? '' : 's'})
+                        </div>
+                        {b.n ? (
+                          <>
+                            <div className="font-bold">NPS {formatNps(b.nps)}</div>
+                            {[
+                              { label: 'Promoters', dot: 'bg-[#7CBE34]', count: b.promoters, pct: b.promoterPct },
+                              { label: 'Passives', dot: 'bg-[#FFCC00]', count: b.passives, pct: b.passivePct },
+                              { label: 'Detractors', dot: 'bg-[#CC0000]', count: b.detractors, pct: b.detractorPct },
+                            ].map(r => (
+                              <div key={r.label} className="flex items-center gap-1.5 tabular-nums">
+                                <span className={`w-2 h-2 rounded-full ${r.dot}`} />
+                                <span className="flex-1">{r.label}</span>
+                                <span className="font-bold pl-3">{r.count}</span>
+                                <span className="text-slate-300 w-11 text-right">{r.pct.toFixed(1)}%</span>
+                              </div>
+                            ))}
+                          </>
+                        ) : (
+                          <div>No responses</div>
+                        )}
+                        {lyTip && (
+                          <div className="text-slate-300">
+                            {b.lastYear && b.lastYear.n ? `Last year ${formatNps(b.lastYear.nps)} (${b.lastYear.n})` : 'Last year: no responses'}
+                          </div>
+                        )}
+                      </div>
+                  </div>
+                );
+              })()}
             </div>
 
             <div className="relative w-7 shrink-0 h-[220px] select-none" aria-hidden>
