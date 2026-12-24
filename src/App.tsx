@@ -30,7 +30,7 @@ import { ensureUserProfile, findColleagueByPhoneNumber } from './services/accoun
 import { fetchVoCRecords, saveVoCRecord, batchSaveVoCRecords, appendVoCRecords, seedUserSampleData, deleteVoCRecords } from './data/surveyStore';
 import { clearLegacySharedStorage, getUserNotificationsStorageKey, getUserDashboardDatesKey } from './data/storageKeys';
 import { DateWindow, readDateWindow, resolveDateWindow } from './data/caseWork';
-import { healRecordTimeline } from './utils/parser';
+import { healRecordTimeline, facilityOf, FACILITY_NOT_SET } from './utils/parser';
 import { exportMasterExcelWorkbook } from './utils/excelDatabase';
 
 // Helper to sanitize database loaded date fields that might contain Excel serial formats (e.g. "45980")
@@ -357,6 +357,7 @@ export default function App() {
   const [statusFilter, setStatusFilter] = useState<'All' | 'New' | 'In Progress' | 'Completed'>('All');
   const [channelFilter, setChannelFilter] = useState<string>('All');
   const [transactionFilter, setTransactionFilter] = useState<string>('All');
+  const [facilityFilter, setFacilityFilter] = useState<string>('All');
   const [presentationMode, setPresentationMode] = useState<boolean>(false);
   const [categoryFilter, setCategoryFilter] = useState<'All' | 'Promoter' | 'Passive' | 'Detractor'>('All');
 
@@ -370,6 +371,13 @@ export default function App() {
       }
     });
     return Array.from(channels).sort();
+  }, [records]);
+
+  // Interaction Facilities in the data (PNHSVC, PNHASC, PNHGTW…), for the facility slicer
+  const uniqueFacilities = React.useMemo(() => {
+    const set = new Set<string>();
+    records.forEach(r => set.add(facilityOf(r)));
+    return Array.from(set).sort((a, b) => (a === FACILITY_NOT_SET ? 1 : b === FACILITY_NOT_SET ? -1 : a.localeCompare(b)));
   }, [records]);
 
   // Extract unique Transaction Names dynamically
@@ -405,13 +413,14 @@ export default function App() {
       const t = getRecordTime(r);
       const inTimeline = t === 0 || (t >= sliderStart && t <= sliderEnd);
       const matchesChannel = channelFilter === 'All' || r.responseFeedbackChannel === channelFilter;
+      const matchesFacility = facilityFilter === 'All' || facilityOf(r) === facilityFilter;
       const matchesTx = transactionFilter === 'All' || 
         r.transactionName === transactionFilter || 
         r.transaction === transactionFilter;
       
-      return inTimeline && matchesChannel && matchesTx;
+      return inTimeline && matchesChannel && matchesFacility && matchesTx;
     });
-  }, [records, sliderStart, sliderEnd, channelFilter, transactionFilter]);
+  }, [records, sliderStart, sliderEnd, channelFilter, facilityFilter, transactionFilter]);
 
   // Dynamic Timeline & Status & Channel & Transaction Filtering - used for Lists, Sidebars and Tables
   const filteredByTimeline = React.useMemo(() => {
@@ -871,6 +880,9 @@ export default function App() {
             channelFilter={channelFilter}
             setChannelFilter={setChannelFilter}
             uniqueChannels={uniqueChannels}
+            facilityFilter={facilityFilter}
+            setFacilityFilter={setFacilityFilter}
+            uniqueFacilities={uniqueFacilities}
             transactionFilter={transactionFilter}
             setTransactionFilter={setTransactionFilter}
             uniqueTransactions={uniqueTransactions}
