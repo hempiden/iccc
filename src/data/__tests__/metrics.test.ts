@@ -3,6 +3,7 @@ import { VoCRecord } from '../../types';
 import {
   npsBreakdown,
   periodComparison,
+  transactionYearOnYear,
   transactionStats,
   trendBuckets,
   formatNps,
@@ -113,5 +114,26 @@ describe('formatting', () => {
   it('averages only real values', () => {
     expect(average([undefined, undefined])).toBeNull();
     expect(average([4, 5])).toBe(4.5);
+  });
+});
+
+describe('transactionYearOnYear', () => {
+  it('compares this year to date with the same days last year, per transaction', () => {
+    const t = { transactionName: 'Pickup by Courier' };
+    const y = transactionYearOnYear([
+      rec(10, '2026-02-01', t),
+      rec(10, '2026-06-30', t),
+      rec(2, '2025-03-01', t),
+      rec(10, '2025-12-01', t), // after 30 Jun, left out
+      rec(10, '2024-03-01', t), // two years back, left out
+    ])!;
+    expect(y.current).toHaveLength(2);
+    expect(y.lastYear.get('Pickup by Courier')).toEqual({ n: 1, nps: -100 });
+    expect(y.label).toBe('1 Feb – 30 Jun 2026');
+    expect(y.lastYearLabel).toBe('1 Feb – 30 Jun 2025');
+  });
+
+  it('gives nothing when last year has no responses', () => {
+    expect(transactionYearOnYear([rec(10, '2026-02-01')])).toBeNull();
   });
 });

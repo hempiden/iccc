@@ -7,16 +7,13 @@
 
 import React from 'react';
 import type { VoCRecord } from '../types';
+import { keyActions } from '../utils/keyActions';
 import { getCleanSurveyId, formatTargetDeadline, getFollowUpTag } from '../utils/parser';
 
 const STATUS_BG: Record<string, string> = { Completed: '#059669', 'In Progress': '#D97706' };
 
-/** The same action list the PPTX slide prints: the case log, else the action summary. */
-export function matrixActions(record: VoCRecord): { timestamp?: string; action: string; pic?: string }[] {
-  if (record.timeline && record.timeline.length > 0) return record.timeline;
-  const text = record.actionSummary || record.followUpComments;
-  return text ? [{ timestamp: record.responseDate || 'Recent', action: text, pic: record.owner || undefined }] : [];
-}
+/** The same action list the PPTX slide prints (Actions Taken Summary, else the case log). */
+export const matrixActions = keyActions;
 
 const VocMatrixSlide: React.FC<{ record: VoCRecord }> = ({ record }) => {
   const surveyId = getCleanSurveyId(record.surveyId || record.id);

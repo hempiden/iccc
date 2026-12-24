@@ -1,4 +1,5 @@
 import type { VoCRecord } from '../types';
+import { responseDate } from '../data/metrics';
 
 export type NpsGroup = 'Detractor' | 'Passive' | 'Promoter';
 export const NPS_GROUPS: NpsGroup[] = ['Detractor', 'Passive', 'Promoter'];
@@ -52,4 +53,30 @@ export function readChoice(raw: string | null): PresentChoice {
   } catch {
     return { groups: DEFAULT_GROUPS, picked: [] };
   }
+}
+
+/** "2026-12-19" for a date, in local time (what a date input shows). */
+export function isoDay(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Keep cases answered between `from` and `to` (both "YYYY-MM-DD", either may be empty). Undated cases only pass with no range. */
+export function inDateRange(cases: VoCRecord[], from: string, to: string): VoCRecord[] {
+  if (!from && !to) return cases;
+  return cases.filter(r => {
+    const d = responseDate(r);
+    if (!d) return false;
+    const day = isoDay(d);
+    return (!from || day >= from) && (!to || day <= to);
+  });
+}
+
+/** The `days`-day window ending on the newest case's date, as [from, to]. */
+export function lastDays(cases: VoCRecord[], days: number): [string, string] | null {
+  const times = cases.map(r => responseDate(r)?.getTime()).filter((t): t is number => t !== undefined);
+  if (times.length === 0) return null;
+  const end = new Date(Math.max(...times));
+  const start = new Date(end);
+  start.setDate(start.getDate() - (days - 1));
+  return [isoDay(start), isoDay(end)];
 }

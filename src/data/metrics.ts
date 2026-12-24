@@ -257,6 +257,35 @@ export function transactionStats(records: VoCRecord[]): TransactionRow[] {
     .sort((a, b) => b.n - a.n || (order.get(a.name) ?? 99) - (order.get(b.name) ?? 99));
 }
 
+/** NPS by transaction for this year to date vs the same days last year (real records only). */
+export interface TransactionYearOnYear {
+  /** e.g. "1 Jan – 19 Dec 2026" */
+  label: string;
+  /** e.g. "1 Jan – 19 Dec 2025" */
+  lastYearLabel: string;
+  current: VoCRecord[];
+  lastYear: Map<string, { n: number; nps: number | null }>;
+}
+
+export function transactionYearOnYear(records: VoCRecord[]): TransactionYearOnYear | null {
+  const dated = records
+    .map(r => ({ r, d: responseDate(r) }))
+    .filter((x): x is { r: VoCRecord; d: Date } => x.d !== null);
+  if (dated.length === 0) return null;
+  const asOf = new Date(Math.max(...dated.map(x => x.d.getTime())));
+  const year = asOf.getFullYear();
+  const dayKey = (d: Date) => d.getMonth() * 100 + d.getDate();
+  const limit = dayKey(asOf);
+  const current = dated.filter(x => x.d.getFullYear() === year).map(x => x.r);
+  const prev = dated.filter(x => x.d.getFullYear() === year - 1 && dayKey(x.d) <= limit).map(x => x.r);
+  if (prev.length === 0) return null;
+  const lastYear = new Map<string, { n: number; nps: number | null }>();
+  transactionStats(prev).forEach(r => lastYear.set(r.name, { n: r.n, nps: r.nps }));
+  const first = new Date(Math.min(...dated.filter(x => x.d.getFullYear() === year).map(x => x.d.getTime())));
+  const span = (y: number) => `${first.getDate()} ${MONTHS[first.getMonth()]} – ${asOf.getDate()} ${MONTHS[asOf.getMonth()]} ${y}`;
+  return { label: span(year), lastYearLabel: span(year - 1), current, lastYear };
+}
+
 // ---------------------------------------------------------------------------
 // Trend
 // ---------------------------------------------------------------------------

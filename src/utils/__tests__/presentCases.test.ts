@@ -22,3 +22,20 @@ describe('presentation cases', () => {
     expect(readChoice('{"groups":[],"picked":[1,"x"]}')).toEqual({ groups: ['Detractor', 'Passive'], picked: ['x'] });
   });
 });
+
+import { inDateRange, lastDays } from '../presentCases';
+
+describe('present cases by date', () => {
+  const r = (id: string, responseDate: string) => ({ id, responseDate, likelihood: 3, comment: '' }) as unknown as import('../../types').VoCRecord;
+  const cases = [r('a', '2026-12-01'), r('b', '2026-12-15'), r('c', '2026-12-19'), r('d', '')];
+
+  it('keeps cases answered inside the range, both ends included', () => {
+    expect(inDateRange(cases, '2026-12-15', '2026-12-19').map(c => c.id)).toEqual(['b', 'c']);
+    expect(inDateRange(cases, '', '2026-12-01').map(c => c.id)).toEqual(['a']);
+    expect(inDateRange(cases, '', '')).toHaveLength(4);
+  });
+
+  it('counts the last N days back from the newest case', () => {
+    expect(lastDays(cases, 7)).toEqual(['2026-12-13', '2026-12-19']);
+  });
+});
