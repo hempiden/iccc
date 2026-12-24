@@ -488,7 +488,7 @@ export default function PowerBiMirror({
               {latest6WeeksKeys.length > 0
                 ? `Latest ${latest6WeeksKeys.length} week${latest6WeeksKeys.length === 1 ? '' : 's'} with responses (${displayedYearsLabel.replace(' WEEK', '')}) ${chartsOnly ? '· point at a bar segment for its numbers' : '· select a bar segment to filter the log below'}`
                 : 'No dated responses yet'}
-              {lastYearCounts && latest6WeeksKeys.length > 0 ? ' · grey mark = same week last year' : ''}
+              
             </p>
             {noFacilityCount > 0 && (
               <p className="text-xs text-amber-700 mt-1">
@@ -523,7 +523,7 @@ export default function PowerBiMirror({
             const weeksOnTarget = list.filter(pt => pt.total >= TARGET).length;
             const lyOf = (pt: WeeklyChartPoint) => (lastYearCounts ? lastYearCounts.get(`${chName}|${pt.weekKey}`) || 0 : null);
             const lastYearTotal = lastYearCounts ? list.reduce((s, pt) => s + (lyOf(pt) || 0), 0) : null;
-            const highest = list.reduce((m, pt) => Math.max(m, pt.total, lyOf(pt) || 0), 0);
+            const highest = list.reduce((m, pt) => Math.max(m, pt.total), 0);
             const step = Math.max(TARGET, highest) <= 10 ? 2 : Math.max(TARGET, highest) <= 20 ? 5 : 10;
             const maxVal = Math.ceil((Math.max(TARGET, highest) * 1.1) / step) * step;
             const ticks: number[] = [];
@@ -591,14 +591,6 @@ export default function PowerBiMirror({
                                 key={pt.weekKey}
                                 className={`relative flex-1 min-w-0 h-full flex flex-col items-center justify-end ${!isWeekSelected ? 'opacity-30' : ''}`}
                               >
-                                {lyOf(pt) !== null && (
-                                  <span
-                                    style={{ bottom: `${((lyOf(pt) as number) / maxVal) * 100}%` }}
-                                    className="absolute left-1/2 -translate-x-1/2 translate-y-1/2 w-4/5 max-w-[38px] h-[3px] rounded-full bg-slate-500 ring-1 ring-white z-10 pointer-events-auto"
-                                    title={`${chName}, week ${pt.week}: ${lyOf(pt)} last year (${pt.year - 1}) vs ${pt.total} this year`}
-                                    aria-label={`${chName}, week ${pt.week}: ${lyOf(pt)} responses last year`}
-                                  />
-                                )}
                                 <span className="text-[11px] font-semibold tabular-nums text-slate-900 mb-0.5">{pt.total}</span>
                                 <div
                                   className={`w-3/5 max-w-[28px] flex flex-col-reverse overflow-hidden rounded-[2px] ${isBarActive ? 'outline-2 outline-offset-2 outline-slate-900' : ''}`}

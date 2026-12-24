@@ -140,10 +140,9 @@ export function addFacilityWeeklySlide(pres: pptxgen, records: VoCRecord[], comp
         {
           type: pres.ChartType.line,
           data: [
-            { name: 'Last year', labels, values: list.map(p => p.lastYear || 0) },
             { name: 'Target', labels, values: list.map(() => 10) },
           ],
-          options: { chartColors: ['64748B', INK], lineSize: 1.5, lineDataSymbol: 'none', lineDash: 'dash' },
+          options: { chartColors: [INK], lineSize: 1.5, lineDataSymbol: 'none', lineDash: 'dash' },
         },
       ],
       {
