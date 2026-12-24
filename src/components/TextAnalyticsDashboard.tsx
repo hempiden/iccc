@@ -61,6 +61,8 @@ import {
 import { exportTextAnalyticsToPowerPoint } from '../utils/textAnalyticsPptx';
 import { ImpactDivergingChart, toImpactBars } from './charts/ImpactDivergingChart';
 import { keyThemes } from '../utils/keyThemes';
+import ThemeChip from './ThemeChip';
+import { getCleanSurveyId } from '../utils/parser';
 import { fetchTopicRecords, replaceTopicRecords, fetchTopicHighlights, saveTopicHighlights } from '../data/surveyStore';
 import { getUserTopicStorageKey, getUserHighlightsStorageKey, getUserDateFilterKey } from '../data/storageKeys';
 import * as XLSX from 'xlsx';
@@ -259,6 +261,18 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
     };
     return `${fmt(start)} to ${fmt(end)}`;
   };
+
+  // Survey ID → transaction name from the uploaded survey file (shown in the repeated-words hover)
+  const transactionBySurvey = useMemo(() => {
+    const m = new Map<string, string>();
+    (vocRecords || []).forEach(r => {
+      const tx = (r.transactionName || r.transaction || '').trim();
+      const id = getCleanSurveyId(r.surveyId || r.id);
+      if (tx && id && !m.has(id)) m.set(id, tx);
+    });
+    return m;
+  }, [vocRecords]);
+  const transactionOf = (id: string) => transactionBySurvey.get(id);
 
   // Filter records by date range
   const filteredRecords = useMemo(() => {
@@ -2123,10 +2137,15 @@ export const TextAnalyticsDashboard: React.FC<TextAnalyticsDashboardProps> = ({ 
                             {item.themes.length > 0 ? (
                               <div className="flex flex-wrap gap-1.5">
                                 {item.themes.map(th => (
-                                  <span key={th.phrase} className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold ${section.chip}`}>
-                                    {th.phrase}
-                                    <span className={`tabular-nums font-bold ${section.count}`}>{th.count}</span>
-                                  </span>
+                                  <ThemeChip
+                                    key={th.phrase}
+                                    phrase={th.phrase}
+                                    count={th.count}
+                                    examples={th.examples}
+                                    transactionOf={transactionOf}
+                                    chipClass={section.chip}
+                                    countClass={section.count}
+                                  />
                                 ))}
                               </div>
                             ) : (
