@@ -1,10 +1,6 @@
 import type pptxgen from 'pptxgenjs';
 
-/** pptxgenjs is large, so it is downloaded only when someone exports a deck. */
-async function newPresentation(): Promise<pptxgen> {
-  const { default: PptxGenJS } = await import('pptxgenjs');
-  return new PptxGenJS();
-}
+import { newPresentation, savePresentation } from './pptxFile';
 import { VoCRecord, ActionOwner } from '../types';
 import { ExportFilterContext } from './excelDatabase';
 import { getCleanSurveyId, formatTargetDeadline, getFollowUpTag } from './parser';
@@ -41,7 +37,7 @@ export async function exportActionMatrixSlideToPowerPoint(
   const dateSuffix = new Date().toISOString().split('T')[0];
   const fileName = `DHL_VoC_Action_Matrix_Case_${cleanId || 'Record'}_${dateSuffix}.pptx`;
 
-  await pres.writeFile({ fileName });
+  await savePresentation(pres, fileName);
 }
 
 /**
@@ -1825,7 +1821,7 @@ export async function exportExecutiveSummarySlideToPowerPoint(
   const countTag = `_${records.length}Cases`;
   const fileName = `DHL_VoC_Executive_Summary${catTag}${countTag}_${dateSuffix}.pptx`;
 
-  await pres.writeFile({ fileName });
+  await savePresentation(pres, fileName);
 }
 
 /**
@@ -2066,7 +2062,7 @@ export async function exportTransactionAnalyticsSlideToPowerPoint(
 
   const dateSuffix = new Date().toISOString().split('T')[0];
   const fileName = `DHL_VoC_Transaction_Analytics_${dateSuffix}.pptx`;
-  await pres.writeFile({ fileName });
+  await savePresentation(pres, fileName);
 }
 
 /**
@@ -2430,5 +2426,5 @@ export async function exportVoCToPowerPoint(
   const countTag = `_${records.length}Cases`;
   const fileName = `DHL_VoC_Presentation${catTag}${countTag}_${dateSuffix}.pptx`;
 
-  await pres.writeFile({ fileName });
+  await savePresentation(pres, fileName);
 }
