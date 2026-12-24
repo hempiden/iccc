@@ -109,11 +109,15 @@ export function NpsMixLineChart({ rows, selected, onSelect, lastYear }: ChartPro
     .map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`)
     .join(' ');
 
+  const [hover, setHover] = React.useState<number | null>(null);
+  const hr = hover !== null ? rows[hover] : null;
+
   return (
     <div className="min-w-0 overflow-x-auto">
+      <div className="relative min-w-[640px]" onMouseLeave={() => setHover(null)}>
       <svg
         viewBox={`0 0 ${W} ${H}`}
-        className="w-full min-w-[640px] h-auto"
+        className="w-full h-auto"
         role="img"
         aria-label={`NPS by transaction: ${rows.map(r => `${r.name} NPS ${formatNps(r.nps)}, ${r.n} responses`).join('; ')}`}
       >
@@ -154,10 +158,12 @@ export function NpsMixLineChart({ rows, selected, onSelect, lastYear }: ChartPro
               aria-label={tip}
               aria-pressed={onSelect ? selected === r.name : undefined}
               onClick={onSelect ? () => onSelect(r.name) : undefined}
+              onMouseEnter={() => setHover(i)}
+              onFocus={() => setHover(i)}
+              onBlur={() => setHover(h => (h === i ? null : h))}
               onKeyDown={onSelect ? e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onSelect(r.name)) : undefined}
               className={onSelect ? 'cursor-pointer focus:outline-none [&:focus-visible>rect.focus]:stroke-slate-900' : undefined}
             >
-              <title>{tip}</title>
               <rect className="focus" x={x - 3} y={barTop - 3} width={barW + 6} height={zeroY - barTop + 6} fill="none" strokeWidth={2} rx={3} />
               {segs.map(s => {
                 const v = r[s.k];
@@ -222,6 +228,39 @@ export function NpsMixLineChart({ rows, selected, onSelect, lastYear }: ChartPro
           ) : null,
         )}
       </svg>
+      {hr && hover !== null && (
+        <div
+          aria-hidden
+          style={{
+            top: `${((barTop + 4) / H) * 100}%`,
+            ...(hover === 0
+              ? { left: `${((cx(0) - barW / 2) / W) * 100}%` }
+              : hover === rows.length - 1
+                ? { right: `${((W - cx(hover) - barW / 2) / W) * 100}%` }
+                : { left: `${(cx(hover) / W) * 100}%`, transform: 'translateX(-50%)' }),
+          }}
+          className="absolute z-50 pointer-events-none bg-slate-800 text-white text-[11px] font-medium px-3 py-2 rounded shadow-lg whitespace-nowrap leading-relaxed"
+        >
+          <div className="font-bold">
+            {hr.name} ({hr.n} survey{hr.n === 1 ? '' : 's'})
+          </div>
+          <div className="font-bold">NPS {formatNps(hr.nps)}</div>
+          {[
+            { label: 'Promoters', dot: PALETTE.promoter, count: hr.promoters, pct: hr.promoterPct },
+            { label: 'Passives', dot: PALETTE.passive, count: hr.passives, pct: hr.passivePct },
+            { label: 'Detractors', dot: PALETTE.detractor, count: hr.detractors, pct: hr.detractorPct },
+          ].map(x => (
+            <div key={x.label} className="flex items-center gap-1.5 tabular-nums">
+              <span className="w-2 h-2 rounded-full" style={{ background: x.dot }} />
+              <span className="flex-1">{x.label}</span>
+              <span className="font-bold pl-3">{x.count}</span>
+              <span className="text-slate-300 w-12 text-right">{pct1(x.pct)}%</span>
+            </div>
+          ))}
+          {lastYear && <div className="text-slate-300">{vsLastYear(hr.nps, lastYear.get(hr.name)).replace(/^./, c => c.toUpperCase())}</div>}
+        </div>
+      )}
+      </div>
       <Legend
         items={[
           { color: PALETTE.promoter, label: 'Promoters (9–10)' },
