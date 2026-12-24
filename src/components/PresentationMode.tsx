@@ -78,6 +78,8 @@ export default function PresentationMode({ records, allRecords, userId, currentU
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      // A comments box is open over the slide: leave its keys alone.
+      if (document.querySelector('[data-voc-modal]')) return;
       if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); go(index + 1); }
       else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(index - 1); }
       else if (e.key === 'Home') { e.preventDefault(); go(0); }
