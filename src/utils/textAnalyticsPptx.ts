@@ -21,6 +21,9 @@ const RED_BG = 'FEE2E2';
 const BORDER_GRAY = 'CBD5E1';
 const BORDER_LIGHT = 'E2E8F0';
 const BG_OFFWHITE = 'F8FAFC';
+// DHL Cambodia chart colour code (Piden): green = positive, red = negative
+const CHART_GREEN = '7CBE34';
+const DHL_RED_CODE = 'CC0000';
 
 export async function exportTextAnalyticsToPowerPoint(
   topSubTopics: TopicAnalyticsItem[],
@@ -32,6 +35,10 @@ export async function exportTextAnalyticsToPowerPoint(
     overallNegPercent: number;
     overallNeutralPercent: number;
     overallMixedPercent: number;
+    totalPos?: number;
+    totalNeg?: number;
+    totalMix?: number;
+    totalNeu?: number;
   },
   highlights: {
     top3: TopicHighlightSummary[];
@@ -67,7 +74,7 @@ export async function exportTextAnalyticsToPowerPoint(
 
   // Slide 4: ICCC+ - Top and Bottom Topics (Screenshot 3 EXACT Executive Slide)
   if (selectedSlideOption === 'all' || selectedSlideOption === 'iccc') {
-    addICCCExecutiveSlide(pres, topSubTopics.slice(0, 5), bottomSubTopics.slice(0, 5), overallMetrics, highlights, slideIndex++);
+    addICCCExecutiveSlide(pres, topSubTopics.slice(0, 4), bottomSubTopics.slice(0, 4), overallMetrics, highlights, slideIndex++, dateRangeText);
   }
 
   const dateStr = new Date().toISOString().split('T')[0];
@@ -619,528 +626,169 @@ function addICCCExecutiveSlide(
     top3: TopicHighlightSummary[];
     bottom3: TopicHighlightSummary[];
   },
-  slideNumber: number
+  slideNumber: number,
+  dateRangeText: string
 ) {
   const slide = pres.addSlide();
   slide.background = { color: 'FFFFFF' };
+  const FONT = 'Arial';
 
-  // Top Yellow Accent Line
-  slide.addShape(pres.ShapeType.rect, {
-    x: 0,
-    y: 0,
-    w: 13.33,
-    h: 0.1,
-    fill: { color: DHL_YELLOW },
-    line: { color: DHL_YELLOW }
+  // Header
+  slide.addShape(pres.ShapeType.rect, { x: 0, y: 0, w: 13.33, h: 0.08, fill: { color: DHL_YELLOW }, line: { color: DHL_YELLOW } });
+  slide.addText('FOR INTERNAL USE', { x: 0.6, y: 0.24, w: 4, h: 0.2, fontSize: 8, bold: true, color: SLATE_MUTED, fontFace: FONT, charSpacing: 1 });
+  slide.addText('ICCC+ - Top and Bottom Topics', { x: 0.6, y: 0.44, w: 8, h: 0.45, fontSize: 24, bold: true, color: DHL_RED_CODE, fontFace: FONT });
+  slide.addText(`Time period: ${dateRangeText}   ·   Reporting date: Responsedate`, { x: 0.6, y: 0.88, w: 8, h: 0.22, fontSize: 9, color: SLATE_GRAY, fontFace: FONT });
+  slide.addText([
+    { text: 'ICCC+', options: { fontSize: 20, bold: true, color: DHL_RED_CODE, breakLine: true } },
+    { text: 'CAMBODIA', options: { fontSize: 8, bold: true, color: SLATE_MUTED } },
+  ], { x: 10.9, y: 0.4, w: 1.83, h: 0.6, align: 'right', fontFace: FONT });
+
+  // ---------------------------------------------------------------------
+  // Impact chart: top and bottom topics on ONE scale around a zero line.
+  // Positive goes up, negative goes down; bar length = impact score.
+  // ---------------------------------------------------------------------
+  const cX = 0.6, cY = 1.22, cW = 8.2, cH = 2.3;
+  slide.addShape(pres.ShapeType.roundRect, { x: cX, y: cY, w: cW, h: cH, rectRadius: 0.06, fill: { color: 'FFFFFF' }, line: { color: BORDER_LIGHT, width: 0.75 } });
+  slide.addText('Which topics raise and lower NPS', { x: cX + 0.15, y: cY + 0.08, w: 5, h: 0.24, fontSize: 10.5, bold: true, color: SLATE_DARK, fontFace: FONT });
+  slide.addText('Bar length = impact score (NPS points) · number in bar = responses', { x: cX + 3.6, y: cY + 0.09, w: cW - 3.75, h: 0.22, fontSize: 7.5, color: SLATE_LIGHT, fontFace: FONT, align: 'right' });
+
+  const bars = [...topTopics.slice(0, 4), ...bottomTopics.slice(0, 4)];
+  const nTop = Math.min(4, topTopics.length);
+  const plotTop = cY + 0.42 + 0.18; // room for score labels above
+  const plotH = cH - 0.42 - 0.18 - 0.18 - 0.42; // minus labels below and category row
+  const maxUp = Math.max(0, ...bars.map(b => b.impactScore));
+  const maxDown = Math.max(0, ...bars.map(b => -b.impactScore));
+  const perPoint = plotH / (maxUp + maxDown || 1);
+  const zeroY = plotTop + maxUp * perPoint;
+  const axisX = cX + 0.35;
+  const groupGap = 0.25;
+  const colW = (cW - 0.5 - groupGap) / Math.max(1, bars.length);
+
+  slide.addShape(pres.ShapeType.line, { x: axisX, y: zeroY, w: cW - 0.5, h: 0, line: { color: '94A3B8', width: 0.75 } });
+  slide.addText('0', { x: cX + 0.08, y: zeroY - 0.09, w: 0.22, h: 0.18, fontSize: 7, color: SLATE_LIGHT, fontFace: FONT, align: 'right' });
+
+  bars.forEach((t, i) => {
+    const colX = axisX + i * colW + (i >= nTop ? groupGap : 0);
+    const up = t.impactScore >= 0;
+    const h = Math.max(0.02, Math.abs(t.impactScore) * perPoint);
+    const barX = colX + colW * 0.16;
+    const barW = colW * 0.68;
+    const barY = up ? zeroY - h : zeroY;
+    const color = up ? CHART_GREEN : DHL_RED_CODE;
+    slide.addShape(pres.ShapeType.rect, { x: barX, y: barY, w: barW, h, fill: { color }, line: { color, width: 0 } });
+
+    const inside = h >= 0.2;
+    const score = `${t.impactScore > 0 ? '+' : ''}${t.impactScore.toFixed(1)}`;
+    if (inside) {
+      slide.addText(String(t.volume), {
+        x: barX, y: up ? zeroY - 0.2 : zeroY, w: barW, h: 0.2,
+        fontSize: 8, bold: true, color: up ? SLATE_DARK : 'FFFFFF', align: 'center', valign: 'middle', fontFace: FONT,
+      });
+    }
+    slide.addText(inside ? score : `${score}  ·  ${t.volume}`, {
+      x: colX - 0.05, y: up ? barY - 0.19 : barY + h + 0.01, w: colW + 0.1, h: 0.18,
+      fontSize: 8.5, bold: true, color: up ? '3F6B12' : DHL_RED_CODE, align: 'center', fontFace: FONT,
+    });
+    slide.addText(t.subTopic || t.name.replace(/^.*-\s*/, ''), {
+      x: colX - 0.03, y: cY + cH - 0.44, w: colW + 0.06, h: 0.38,
+      fontSize: 7.5, color: SLATE_DARK, align: 'center', valign: 'top', fontFace: FONT,
+    });
   });
 
-  // Top Header: FOR INTERNAL USE
-  slide.addText('FOR INTERNAL USE', {
-    x: 0.6,
-    y: 0.28,
-    w: 4.0,
-    h: 0.2,
-    fontSize: 8.5,
-    bold: true,
-    color: '94A3B8',
-    fontFace: 'Arial'
-  });
+  // ---------------------------------------------------------------------
+  // Sentiment KPIs
+  // ---------------------------------------------------------------------
+  const kX = 9.0, kW = 3.73;
+  slide.addShape(pres.ShapeType.roundRect, { x: kX, y: cY, w: kW, h: cH, rectRadius: 0.06, fill: { color: 'FFFFFF' }, line: { color: BORDER_LIGHT, width: 0.75 } });
+  const total = overallMetrics?.totalRecords ?? 0;
+  slide.addText(`SENTIMENT OF ${Number(total).toLocaleString()} RESPONSES`, { x: kX + 0.2, y: cY + 0.12, w: kW - 0.4, h: 0.2, fontSize: 7.5, bold: true, color: SLATE_LIGHT, fontFace: FONT, charSpacing: 0.5 });
+  const kpi = (y: number, pct: number, label: string, n: number, color: string) => {
+    slide.addText(`${Number(pct).toFixed(1)}%`, { x: kX + 0.2, y, w: 1.6, h: 0.5, fontSize: 28, bold: true, color, fontFace: FONT });
+    slide.addText(`${label}\n${Number(n).toLocaleString()} responses`, { x: kX + 1.85, y: y + 0.05, w: kW - 2.0, h: 0.42, fontSize: 9, color: SLATE_GRAY, fontFace: FONT, valign: 'middle' });
+  };
+  kpi(cY + 0.4, overallMetrics?.overallPosPercent ?? 0, 'Positive', overallMetrics?.totalPos ?? 0, '4D7C0F');
+  kpi(cY + 0.98, overallMetrics?.overallNegPercent ?? 0, 'Negative', overallMetrics?.totalNeg ?? 0, DHL_RED_CODE);
+  slide.addShape(pres.ShapeType.line, { x: kX + 0.2, y: cY + 1.6, w: kW - 0.4, h: 0, line: { color: BORDER_LIGHT, width: 0.75 } });
+  slide.addText(
+    `${Number(overallMetrics?.overallMixedPercent ?? 0).toFixed(1)}% Mixed (${overallMetrics?.totalMix ?? 0})     ${Number(overallMetrics?.overallNeutralPercent ?? 0).toFixed(1)}% Neutral (${overallMetrics?.totalNeu ?? 0})`,
+    { x: kX + 0.2, y: cY + 1.66, w: kW - 0.4, h: 0.22, fontSize: 8.5, color: SLATE_GRAY, fontFace: FONT },
+  );
+  slide.addText('A response can carry more than one sentiment, so shares can add up to more than 100%.', { x: kX + 0.2, y: cY + 1.9, w: kW - 0.4, h: 0.32, fontSize: 7, color: SLATE_MUTED, fontFace: FONT });
 
-  // Main Slide Title: ICCC+ - Top and Bottom Topics (Red Headline)
-  slide.addText('ICCC+ - Top and Bottom Topics', {
-    x: 0.6,
-    y: 0.52,
-    w: 8.0,
-    h: 0.45,
-    fontSize: 22,
-    bold: true,
-    color: DHL_RED,
-    fontFace: 'Arial'
-  });
-
-  // Top Right ICCC+ Brand Badge
-  slide.addText('ICCC+', {
-    x: 11.5,
-    y: 0.45,
-    w: 1.2,
-    h: 0.4,
-    fontSize: 20,
-    bold: true,
-    color: DHL_RED,
-    fontFace: 'Arial',
-    align: 'right'
-  });
-
-  // =========================================================================
-  // TOP SECTION: MINI BARS (LEFT) & METRIC CARDS (RIGHT) (y: 1.02 to y: 2.30)
-  // =========================================================================
-
-  const formatTopicLabel = (name: string): string => {
-    if (name.includes('Duties/Taxes/Fees') || name.includes('Duties & Taxes')) return 'Duties & Taxes';
-    if (name.includes('Likelihood to Recommend')) return 'Likelihood to\nRecommend';
-    if (name.includes('Knowledge and Competence') || name.includes('Knowledge')) return 'Knowledge &\nCompetence';
-    if (name.includes('Overall Relationship')) return 'Overall\nRelationship';
-    if (name.includes('Overall Satisfaction')) return 'Overall\nSatisfaction';
-    if (name.includes('Process')) return 'Clearance\nProcess';
-    if (name.includes('Payment')) return 'Payment';
-    if (name.includes('Courier')) return 'Courier';
-    if (name.includes('Timeliness')) return 'Timeliness';
-    return name.replace(/^.*-\s*/, '');
+  // ---------------------------------------------------------------------
+  // Top 3 / Bottom 3 tables: the words customers repeat, with counts
+  // ---------------------------------------------------------------------
+  const tableY = 3.72;
+  const tableW = 5.98;
+  const themeRuns = (h: TopicHighlightSummary, countColor: string) => {
+    const themes = h.themes || [];
+    if (themes.length === 0) return [{ text: 'Too few comments to find repeated words.', options: { color: SLATE_LIGHT, italic: true } }];
+    const runs: any[] = [];
+    themes.forEach((th, i) => {
+      runs.push({ text: th.phrase, options: { bold: true, color: SLATE_DARK } });
+      runs.push({ text: ` ${th.count}`, options: { bold: true, color: countColor } });
+      if (i < themes.length - 1) runs.push({ text: '   ·   ', options: { color: SLATE_MUTED } });
+    });
+    return runs;
+  };
+  const topicCell = (h: TopicHighlightSummary, scoreColor: string) => {
+    const runs: any[] = [{ text: h.topic, options: { bold: true, fontSize: 10, color: SLATE_DARK, breakLine: true } }];
+    if (h.parentTopic && h.parentTopic !== h.topic && h.parentTopic !== 'General') {
+      runs.push({ text: h.parentTopic, options: { fontSize: 7.5, color: SLATE_LIGHT, breakLine: true } });
+    }
+    if (typeof h.impactScore === 'number') {
+      runs.push({ text: `${h.impactScore > 0 ? '+' : ''}${h.impactScore.toFixed(1)} impact`, options: { fontSize: 8, bold: true, color: scoreColor, breakLine: true } });
+    }
+    if (h.responses) runs.push({ text: `${h.responses} responses`, options: { fontSize: 7.5, color: SLATE_LIGHT } });
+    return runs;
   };
 
-  // Mini Chart Left: Top Topics Impact (Green)
-  slide.addShape(pres.ShapeType.roundRect, {
-    x: 0.6,
-    y: 1.02,
-    w: 3.95,
-    h: 1.26,
-    rectRadius: 0.04,
-    fill: { color: 'F8FAFC' },
-    line: { color: BORDER_LIGHT, width: 0.8 }
-  });
-  slide.addText('Top Topics Impact', {
-    x: 0.7,
-    y: 1.07,
-    w: 3.7,
-    h: 0.18,
-    fontSize: 8.5,
-    bold: true,
-    color: GREEN_PROMOTER,
-    fontFace: 'Arial'
-  });
-
-  topTopics.slice(0, 4).forEach((t, idx) => {
-    const bx = 0.72 + idx * 0.94;
-    const bh = Math.min(0.42, Math.max(0.18, (t.impactScore / 7.8) * 0.42));
-    const baseY = 1.84;
-
-    // Dual Label ABOVE the bar: Impact Score + Case Count
-    slide.addText(`+${t.impactScore.toFixed(1)}\n${t.volume} recs`, {
-      x: bx - 0.08,
-      y: baseY - bh - 0.32,
-      w: 0.92,
-      h: 0.30,
-      fontSize: 7.5,
-      bold: true,
-      color: GREEN_PROMOTER,
-      align: 'center',
-      fontFace: 'Arial',
-      lineSpacing: 10
+  const addTopicTable = (x: number, title: string, items: TopicHighlightSummary[], head: string, headText: string, countColor: string) => {
+    const rows: any[] = [
+      [{ text: title, options: { colspan: 2, bold: true, fill: { color: head }, color: headText, fontSize: 10.5, align: 'left' as const, margin: [5, 8, 5, 8] } }],
+      [{ text: 'What customers say again and again (number = responses that say it)', options: { colspan: 2, fill: { color: 'F8FAFC' }, color: SLATE_LIGHT, fontSize: 7.5, margin: [3, 8, 3, 8] } }],
+    ];
+    items.slice(0, 3).forEach(h => {
+      rows.push([
+        { text: topicCell(h, countColor), options: { valign: 'top' as const, margin: [6, 8, 6, 8], fontFace: FONT } },
+        { text: themeRuns(h, countColor), options: { valign: 'top' as const, fontSize: 9, margin: [6, 8, 6, 8], fontFace: FONT, lineSpacing: 15 } },
+      ]);
     });
-
-    // Bar
-    slide.addShape(pres.ShapeType.rect, {
-      x: bx,
-      y: baseY - bh,
-      w: 0.76,
-      h: bh,
-      fill: { color: '22C55E' },
-      line: { color: '16A34A', width: 0.5 }
+    if (items.length === 0) rows.push([{ text: 'No topics in this period yet.', options: { colspan: 2, color: SLATE_LIGHT, fontSize: 9, margin: [6, 8, 6, 8] } }]);
+    const bodyRows = Math.max(1, Math.min(3, items.length));
+    slide.addTable(rows, {
+      x, y: tableY, w: tableW, colW: [1.75, tableW - 1.75],
+      border: { type: 'solid', pt: 0.5, color: BORDER_LIGHT },
+      rowH: [0.32, 0.24, ...Array(bodyRows).fill(0.82)],
+      fontFace: FONT,
     });
+  };
 
-    // Sub-topic Name Label
-    const displayLabel = formatTopicLabel(t.subTopic || t.name);
-    slide.addText(displayLabel, {
-      x: bx - 0.08,
-      y: baseY + 0.03,
-      w: 0.92,
-      h: 0.38,
-      fontSize: 6.5,
-      color: SLATE_DARK,
-      align: 'center',
-      fontFace: 'Arial'
-    });
-  });
+  addTopicTable(0.6, 'TOP 3 TOPICS', highlights.top3, CHART_GREEN, SLATE_DARK, '3F6B12');
+  addTopicTable(6.75, 'BOTTOM 3 TOPICS', highlights.bottom3, DHL_RED_CODE, 'FFFFFF', DHL_RED_CODE);
 
-  // Mini Chart Center-Left: Bottom Topics Impact (Red)
-  slide.addShape(pres.ShapeType.roundRect, {
-    x: 4.68,
-    y: 1.02,
-    w: 3.95,
-    h: 1.26,
-    rectRadius: 0.04,
-    fill: { color: 'F8FAFC' },
-    line: { color: BORDER_LIGHT, width: 0.8 }
-  });
-  slide.addText('Bottom Topics Impact', {
-    x: 4.78,
-    y: 1.07,
-    w: 3.7,
-    h: 0.18,
-    fontSize: 8.5,
-    bold: true,
-    color: RED_DETRACTOR,
-    fontFace: 'Arial'
-  });
-
-  bottomTopics.slice(0, 4).forEach((t, idx) => {
-    const bx = 4.80 + idx * 0.94;
-    const bh = Math.min(0.42, Math.max(0.18, (Math.abs(t.impactScore) / 4.7) * 0.42));
-    const baseY = 1.84;
-
-    // Dual Label ABOVE the bar: Impact Score + Case Count
-    slide.addText(`${t.impactScore.toFixed(1)}\n${t.volume} recs`, {
-      x: bx - 0.08,
-      y: baseY - bh - 0.32,
-      w: 0.92,
-      h: 0.30,
-      fontSize: 7.5,
-      bold: true,
-      color: RED_DETRACTOR,
-      align: 'center',
-      fontFace: 'Arial',
-      lineSpacing: 10
-    });
-
-    // Bar
-    slide.addShape(pres.ShapeType.rect, {
-      x: bx,
-      y: baseY - bh,
-      w: 0.76,
-      h: bh,
-      fill: { color: 'EF4444' },
-      line: { color: 'DC2626', width: 0.5 }
-    });
-
-    // Sub-topic Name Label
-    const displayLabel = formatTopicLabel(t.subTopic || t.name);
-    slide.addText(displayLabel, {
-      x: bx - 0.08,
-      y: baseY + 0.03,
-      w: 0.92,
-      h: 0.38,
-      fontSize: 6.5,
-      color: SLATE_DARK,
-      align: 'center',
-      fontFace: 'Arial'
-    });
-  });
-
-  // Right Side Metrics (from Screenshot 1 Section 1.8)
-  const metricBoxX = 8.75;
-  slide.addShape(pres.ShapeType.roundRect, {
-    x: metricBoxX,
-    y: 1.02,
-    w: 3.98,
-    h: 1.26,
-    rectRadius: 0.04,
-    fill: { color: 'F8FAFC' },
-    line: { color: BORDER_LIGHT, width: 0.8 }
-  });
-
-  const posPct = overallMetrics?.overallPosPercent ?? 90.4;
-  const negPct = overallMetrics?.overallNegPercent ?? 17.3;
-  const mixPct = overallMetrics?.overallMixedPercent ?? 1.0;
-  const neuPct = overallMetrics?.overallNeutralPercent ?? 6.3;
-
-  // 90.4% Positive (534 records)
-  slide.addText(`${posPct.toFixed(1)}%`, {
-    x: metricBoxX + 0.15,
-    y: 1.20,
-    w: 1.25,
-    h: 0.45,
-    fontSize: 22,
-    bold: true,
-    color: GREEN_PROMOTER,
-    fontFace: 'Arial'
-  });
-  slide.addText('Positive\n534 records', {
-    x: metricBoxX + 1.40,
-    y: 1.24,
-    w: 0.95,
-    h: 0.4,
-    fontSize: 8,
-    color: SLATE_GRAY,
-    fontFace: 'Arial'
-  });
-
-  // 17.3% Negative (102 records)
-  slide.addText(`${negPct.toFixed(1)}%`, {
-    x: metricBoxX + 2.35,
-    y: 1.20,
-    w: 0.95,
-    h: 0.45,
-    fontSize: 22,
-    bold: true,
-    color: RED_DETRACTOR,
-    fontFace: 'Arial'
-  });
-  slide.addText('Negative\n102 records', {
-    x: metricBoxX + 3.25,
-    y: 1.24,
-    w: 0.70,
-    h: 0.4,
-    fontSize: 8,
-    color: SLATE_GRAY,
-    fontFace: 'Arial'
-  });
-
-  // Neutral / Mixed subtext
-  slide.addText(`${mixPct.toFixed(1)}% Mixed Opinion        ${neuPct.toFixed(1)}% Neutral`, {
-    x: metricBoxX + 0.15,
-    y: 1.82,
-    w: 3.7,
-    h: 0.25,
-    fontSize: 8.5,
-    color: SLATE_GRAY,
-    fontFace: 'Arial'
-  });
-
-  // =========================================================================
-  // BOTTOM SECTION: TOP 3 TOPICS & BOTTOM 3 TOPICS TABLES (y: 2.40 to y: 6.60)
-  // Perfectly spanning canvas with generous padding and legible typography
-  // =========================================================================
-  const tableY = 2.40;
-  const tableW = 5.95;
-
-  // LEFT TABLE: TOP 3 TOPICS (GREEN BANNER)
-  const topTableRows: any[] = [
-    [
-      { 
-        text: 'TOP 3 TOPICS', 
-        options: { 
-          colspan: 2, 
-          bold: true, 
-          fill: { color: '059669' }, 
-          color: 'FFFFFF', 
-          fontSize: 11, 
-          align: 'center' as const,
-          margin: [6, 4, 6, 4]
-        } 
-      }
-    ],
-    [
-      { 
-        text: 'Topics', 
-        options: { 
-          bold: true, 
-          fill: { color: 'F1F5F9' }, 
-          color: SLATE_DARK, 
-          fontSize: 9.5, 
-          align: 'left' as const,
-          margin: [5, 6, 5, 8]
-        } 
-      },
-      { 
-        text: 'Key Highlights', 
-        options: { 
-          bold: true, 
-          fill: { color: 'F1F5F9' }, 
-          color: SLATE_DARK, 
-          fontSize: 9.5, 
-          align: 'left' as const,
-          margin: [5, 6, 5, 8]
-        } 
-      }
-    ]
+  // Presenter notes: the numbers and a few full comments per topic
+  const notes: string[] = [
+    'DHL EXPRESS CAMBODIA - ICCC+ TOP AND BOTTOM TOPICS',
+    `Time period: ${dateRangeText}`,
+    '',
+    `Positive ${Number(overallMetrics?.overallPosPercent ?? 0).toFixed(1)}% (${overallMetrics?.totalPos ?? 0} responses) | Negative ${Number(overallMetrics?.overallNegPercent ?? 0).toFixed(1)}% (${overallMetrics?.totalNeg ?? 0} responses)`,
   ];
-
-  highlights.top3.forEach((h, idx) => {
-    const rowBg = idx % 2 === 0 ? 'FFFFFF' : 'FAFAFA';
-    const highlightItems = h.subTopicHighlights.map(sh => `${sh.aspect}: ${sh.summary}`).join('\n\n');
-    const primaryAspect = h.subTopicHighlights[0];
-    const caseText = primaryAspect?.caseCount ? `\n(${primaryAspect.caseCount} phrases)` : '';
-
-    topTableRows.push([
-      { 
-        text: `${h.topic}${caseText}`, 
-        options: { 
-          bold: true, 
-          fontSize: 9.5, 
-          color: SLATE_DARK, 
-          valign: 'top' as const,
-          fill: { color: rowBg },
-          margin: [8, 6, 8, 8]
-        } 
-      },
-      { 
-        text: highlightItems, 
-        options: { 
-          fontSize: 8.5, 
-          color: SLATE_DARK, 
-          valign: 'top' as const,
-          fill: { color: rowBg },
-          margin: [8, 8, 8, 8],
-          lineSpacing: 13
-        } 
-      }
-    ]);
-  });
-
-  slide.addTable(topTableRows, {
-    x: 0.6,
-    y: tableY,
-    w: tableW,
-    colW: [1.35, 4.60],
-    border: { pt: 0.5, color: BORDER_LIGHT },
-    rowH: [0.38, 0.32, 1.25, 1.25, 1.25]
-  });
-
-  // RIGHT TABLE: BOTTOM 3 TOPICS (RED BANNER)
-  const botTableRows: any[] = [
-    [
-      { 
-        text: 'BOTTOM 3 TOPICS', 
-        options: { 
-          colspan: 2, 
-          bold: true, 
-          fill: { color: 'DC2626' }, 
-          color: 'FFFFFF', 
-          fontSize: 11, 
-          align: 'center' as const,
-          margin: [6, 4, 6, 4]
-        } 
-      }
-    ],
-    [
-      { 
-        text: 'Topics', 
-        options: { 
-          bold: true, 
-          fill: { color: 'F1F5F9' }, 
-          color: SLATE_DARK, 
-          fontSize: 9.5, 
-          align: 'left' as const,
-          margin: [5, 6, 5, 8]
-        } 
-      },
-      { 
-        text: 'Key Highlights', 
-        options: { 
-          bold: true, 
-          fill: { color: 'F1F5F9' }, 
-          color: SLATE_DARK, 
-          fontSize: 9.5, 
-          align: 'left' as const,
-          margin: [5, 6, 5, 8]
-        } 
-      }
-    ]
-  ];
-
-  highlights.bottom3.forEach((h, idx) => {
-    const rowBg = idx % 2 === 0 ? 'FFFFFF' : 'FAFAFA';
-    const highlightItems = h.subTopicHighlights.map(sh => `${sh.aspect}: ${sh.summary}`).join('\n\n');
-    const primaryAspect = h.subTopicHighlights[0];
-    const caseText = primaryAspect?.caseCount ? `\n(${primaryAspect.caseCount} phrases)` : '';
-
-    botTableRows.push([
-      { 
-        text: `${h.topic}${caseText}`, 
-        options: { 
-          bold: true, 
-          fontSize: 9.5, 
-          color: SLATE_DARK, 
-          valign: 'top' as const,
-          fill: { color: rowBg },
-          margin: [8, 6, 8, 8]
-        } 
-      },
-      { 
-        text: highlightItems, 
-        options: { 
-          fontSize: 8.5, 
-          color: SLATE_DARK, 
-          valign: 'top' as const,
-          fill: { color: rowBg },
-          margin: [8, 8, 8, 8],
-          lineSpacing: 13
-        } 
-      }
-    ]);
-  });
-
-  const botRowH = [0.38, 0.32, ...highlights.bottom3.map(() => 3.75 / Math.max(1, highlights.bottom3.length))];
-
-  slide.addTable(botTableRows, {
-    x: 6.78,
-    y: tableY,
-    w: tableW,
-    colW: [1.35, 4.60],
-    border: { pt: 0.5, color: BORDER_LIGHT },
-    rowH: botRowH
-  });
-
-  // Attach Full Presenter Notes with Contributing Survey Comments
-  const presenterNotes: string[] = [
-    '================================================================================',
-    'DHL EXPRESS CAMBODIA - CX EXECUTIVE PRESENTATION NOTES',
-    'Date Range: 01/01/26 to 07/31/26 | Metric: Main Score incl. Social',
-    '================================================================================\n',
-    'OVERALL SENTIMENT BREAKDOWN:',
-    `• Positive: ${posPct.toFixed(1)}% (534 records)`,
-    `• Negative: ${negPct.toFixed(1)}% (102 records)`,
-    `• Mixed Opinion: ${mixPct.toFixed(1)}% | Neutral: ${neuPct.toFixed(1)}%\n`,
-    '--------------------------------------------------------------------------------',
-    'TOP 3 TOPICS (POSITIVE IMPACT) - CONTRIBUTING SURVEY PHRASES & FULL VERBATIMS:',
-    '--------------------------------------------------------------------------------'
-  ];
-
-  highlights.top3.forEach((h, hIdx) => {
-    presenterNotes.push(`\n[${hIdx + 1}] TOPIC: ${h.topic.toUpperCase()}`);
-    h.subTopicHighlights.forEach(sh => {
-      presenterNotes.push(`  • Aspect: ${sh.aspect} (Impact: ${sh.impactScore ? (sh.impactScore > 0 ? '+' : '') + sh.impactScore.toFixed(1) : '+7.8'} | Phrase Count: ${sh.caseCount || 'N/A'})`);
-      presenterNotes.push(`  • Joined Summary: "${sh.summary}"`);
-      if (sh.contributingPhrases && sh.contributingPhrases.length > 0) {
-        presenterNotes.push(`  • Selected Survey Phrases & Full Comments (${sh.contributingPhrases.length} surveys joined):`);
-        sh.contributingPhrases.forEach((cp, cpIdx) => {
-          presenterNotes.push(`    (${cpIdx + 1}) Survey ID: ${cp.surveyId} [Score: ${cp.score}/10 | ${cp.sentiment}${cp.respondentType ? ` | ${cp.respondentType}` : ''}]`);
-          presenterNotes.push(`        Selected Phrase: "${cp.selectedPhrase}"`);
-          presenterNotes.push(`        Full Comment: "${cp.fullComment}"`);
-        });
-      }
+  const noteSection = (label: string, items: TopicHighlightSummary[]) => {
+    notes.push('', label);
+    items.forEach((h, i) => {
+      const impact = typeof h.impactScore === 'number' ? `${h.impactScore > 0 ? '+' : ''}${h.impactScore.toFixed(1)}` : '';
+      notes.push(`${i + 1}. ${h.topic} ${impact ? `(impact ${impact}` : '('}${h.responses ? `, ${h.responses} responses` : ''})`);
+      if (h.themes?.length) notes.push(`   Repeated words: ${h.themes.map(t => `${t.phrase} (${t.count})`).join(', ')}`);
+      const phrases = h.subTopicHighlights.flatMap(sh => sh.contributingPhrases || []).slice(0, 3);
+      phrases.forEach(cp => notes.push(`   - Survey ${cp.surveyId} (${cp.score}/10): "${cp.fullComment || cp.selectedPhrase}"`));
     });
-  });
+  };
+  noteSection('TOP 3 TOPICS', highlights.top3);
+  noteSection('BOTTOM 3 TOPICS', highlights.bottom3);
+  slide.addNotes(notes.join('\n'));
 
-  presenterNotes.push('\n--------------------------------------------------------------------------------');
-  presenterNotes.push('BOTTOM 3 TOPICS (NEGATIVE IMPACT) - CONTRIBUTING SURVEY PHRASES & FULL VERBATIMS:');
-  presenterNotes.push('--------------------------------------------------------------------------------');
-
-  highlights.bottom3.forEach((h, hIdx) => {
-    presenterNotes.push(`\n[${hIdx + 1}] TOPIC: ${h.topic.toUpperCase()}`);
-    h.subTopicHighlights.forEach(sh => {
-      presenterNotes.push(`  • Aspect: ${sh.aspect} (Impact: ${sh.impactScore ? sh.impactScore.toFixed(1) : '-4.7'} | Phrase Count: ${sh.caseCount || 'N/A'})`);
-      presenterNotes.push(`  • Joined Summary: "${sh.summary}"`);
-      if (sh.contributingPhrases && sh.contributingPhrases.length > 0) {
-        presenterNotes.push(`  • Selected Survey Phrases & Full Comments (${sh.contributingPhrases.length} surveys joined):`);
-        sh.contributingPhrases.forEach((cp, cpIdx) => {
-          presenterNotes.push(`    (${cpIdx + 1}) Survey ID: ${cp.surveyId} [Score: ${cp.score}/10 | ${cp.sentiment}${cp.respondentType ? ` | ${cp.respondentType}` : ''}]`);
-          presenterNotes.push(`        Selected Phrase: "${cp.selectedPhrase}"`);
-          presenterNotes.push(`        Full Comment: "${cp.fullComment}"`);
-        });
-      }
-    });
-  });
-
-  presenterNotes.push('\n================================================================================');
-  presenterNotes.push('ACTION PLANS:');
-  presenterNotes.push('1. Customs Duty Upfront Quoting: Implement pre-arrival tax estimator.');
-  presenterNotes.push('2. Process Streamlining: Digitize customs paperwork to avoid country office collection.');
-  presenterNotes.push('3. Counter Payment Reliability: Expand ABA KHQR mobile payment at service counters.');
-  presenterNotes.push('================================================================================');
-
-  slide.addNotes(presenterNotes.join('\n'));
-
-  // Footer: DHL Express Cambodia | ICCC+ Bi-Monthly Meeting & Slide Number 4
-  slide.addText('DHL Express Cambodia | ICCC+ Bi-Monthly Meeting', {
-    x: 0.6,
-    y: 6.90,
-    w: 6.0,
-    h: 0.25,
-    fontSize: 8.5,
-    color: '64748B',
-    fontFace: 'Arial'
-  });
-
-  slide.addText('4', {
-    x: 12.13,
-    y: 6.90,
-    w: 0.6,
-    h: 0.25,
-    fontSize: 9,
-    bold: true,
-    color: '64748B',
-    fontFace: 'Arial',
-    align: 'right'
-  });
+  // Footer
+  slide.addText('DHL Express Cambodia | ICCC+ Bi-Monthly Meeting', { x: 0.6, y: 7.05, w: 6, h: 0.22, fontSize: 8, color: SLATE_LIGHT, fontFace: FONT });
+  slide.addText(String(slideNumber), { x: 12.13, y: 7.05, w: 0.6, h: 0.22, fontSize: 8.5, bold: true, color: SLATE_LIGHT, fontFace: FONT, align: 'right' });
 }

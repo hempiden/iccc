@@ -156,9 +156,9 @@ export default function CompactSidebarList({
   };
 
   return (
-    <div className="flex flex-col h-full bg-white text-slate-800 border-r border-slate-200">
+    <div className="flex flex-col h-full overflow-y-auto bg-white text-slate-800 border-r border-slate-200">
       {/* Sidebar Controls Panel */}
-      <div className="p-4 border-b border-slate-200 bg-slate-50/50 space-y-4">
+      <div className="shrink-0 p-4 border-b border-slate-200 bg-slate-50/50 space-y-4">
         {/* Search */}
         <div className="relative">
           <input
@@ -388,7 +388,7 @@ export default function CompactSidebarList({
       </div>
 
       {/* List Container with Native Scroll */}
-      <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+      <div className="flex-1 min-h-[22rem] overflow-y-auto divide-y divide-slate-100">
         {filteredRecords.length === 0 ? (
           <div className="p-6 text-center text-xs text-slate-400">
             No matching customer files

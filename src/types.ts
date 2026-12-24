@@ -151,6 +151,10 @@ export interface TopicHighlightSummary {
   fullTopicName?: string;
   impactScore?: number;
   subTopicHighlights: TopicAspectHighlight[];
+  /** Words many responses repeat for this topic, with how many responses say each. */
+  themes?: { phrase: string; count: number }[];
+  /** Responses that mention this topic. */
+  responses?: number;
 }
 
 
