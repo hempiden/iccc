@@ -62,7 +62,7 @@ export default function ExecutiveOverview({
     onSectionChange?.(s);
   };
   const [interval, setTrendInterval] = useState<TrendInterval>('monthly');
-  const [compareLastYear, setCompareLastYear] = useState(false);
+  const [compareLastYear, setCompareLastYear] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement>(null);
