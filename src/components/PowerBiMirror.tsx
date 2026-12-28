@@ -294,10 +294,8 @@ export default function PowerBiMirror({
         if (!matchesText) return false;
       }
 
-      // 2. Year. Week Checkbox Filter
-      if (!listMapped && selectedWeeks.length > 0 && r.weekKey && !selectedWeeks.includes(r.weekKey)) {
-        return false;
-      }
+      // 2. The week chips only shape the charts. The log lists every survey in the
+      //    side panel's date window; clicking a bar (step 5) narrows it to that week.
 
       // 3. Response Feed Dropdown Filter
       if (responseFeed !== 'All' && r.category !== responseFeed) {
@@ -341,7 +339,7 @@ export default function PowerBiMirror({
 
       return true;
     });
-  }, [mappedRecords, listMapped, searchQuery, selectedWeeks, responseFeed, npsCategory, selectedChartFilter, presentationMode, statusFilter, categoryFilter]);
+  }, [mappedRecords, listMapped, searchQuery, responseFeed, npsCategory, selectedChartFilter, presentationMode, statusFilter, categoryFilter]);
 
   // Checkbox selection utility helpers
   const isAllSelected = useMemo(() => {
