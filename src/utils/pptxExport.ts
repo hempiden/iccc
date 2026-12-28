@@ -354,8 +354,21 @@ export function addActionMatrixSlide(
     fontFace: 'Arial'
   });
 
+  // NPS score beside the follow-up tag (same colours as the dashboard)
+  if (Number.isFinite(record.likelihood)) {
+    const sc = record.likelihood;
+    slide.addShape(pres.ShapeType.roundRect, {
+      x: cell1X + 2.2, y: bodyY + 3.65, w: 1.15, h: 0.28, rectRadius: 0.06,
+      fill: { color: sc >= 9 ? '7CBE34' : sc >= 7 ? 'FFCC00' : 'CC0000' }, line: { color: sc >= 9 ? '7CBE34' : sc >= 7 ? 'FFCC00' : 'CC0000', width: 0.8 }
+    });
+    slide.addText(`NPS score: ${sc}/10`, {
+      x: cell1X + 2.2, y: bodyY + 3.68, w: 1.15, h: 0.22, fontSize: 7.5, bold: true, align: 'center',
+      color: sc >= 7 ? '0F172A' : 'FFFFFF', fontFace: 'Arial'
+    });
+  }
+
   // AWB & Survey ID metadata
-  slide.addText(`AWB: ${record.awbNumber || '6624344543'}`, {
+  slide.addText(`AWB: ${record.awbNumber || '—'}`, {
     x: cell1X,
     y: bodyY + 4.02,
     w: cell1W,
@@ -366,7 +379,7 @@ export function addActionMatrixSlide(
     fontFace: 'Arial'
   });
 
-  slide.addText(`Survey ID: ${cleanSurveyId || '307501888'}`, {
+  slide.addText(`Survey ID: ${cleanSurveyId || '—'}`, {
     x: cell1X,
     y: bodyY + 4.25,
     w: cell1W,

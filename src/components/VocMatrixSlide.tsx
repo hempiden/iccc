@@ -59,7 +59,17 @@ const VocMatrixSlide: React.FC<{ record: VoCRecord }> = ({ record }) => {
               <div className="flex-1 min-h-0 overflow-y-auto rounded-lg bg-[#FEF9C3] border border-[#FDE047] p-3 text-[13px] italic leading-relaxed text-slate-800">
                 {quote ? `“${quote}”` : <span className="not-italic text-slate-500">No customer comment.</span>}
               </div>
-              <span className={`self-start rounded border px-2 py-0.5 text-[11px] font-bold ${tagStyle}`}>{tag}</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={`rounded border px-2 py-0.5 text-[11px] font-bold ${tagStyle}`}>{tag}</span>
+                {Number.isFinite(record.likelihood) && (
+                  <span
+                    className={`rounded px-2 py-0.5 text-[11px] font-bold ${record.likelihood >= 9 ? 'bg-[#7CBE34] text-slate-900' : record.likelihood >= 7 ? 'bg-[#FFCC00] text-slate-900' : 'bg-[#CC0000] text-white'}`}
+                    title="Likelihood to recommend, 0–10"
+                  >
+                    NPS score: {record.likelihood}/10
+                  </span>
+                )}
+              </div>
               {record.awbNumber && <div className="text-[11px] font-bold text-blue-600">AWB: {record.awbNumber}</div>}
               <div className="text-[11px] font-bold text-blue-600">Survey ID: {surveyId}</div>
               <div className="flex flex-wrap gap-1.5">
