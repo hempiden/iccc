@@ -185,7 +185,13 @@ export default function PresentCasePicker({ cases, choice, onChange, onClose }: 
                   <span className="block text-sm font-semibold text-slate-900 truncate">
                     #{r.surveyId || r.id}{r.customerName ? ` · ${r.customerName}` : ''}
                   </span>
-                  <span className="block text-[11px] text-slate-400">{d ? formatDay(d) : 'No date'}{r.transactionName ? ` · ${r.transactionName}` : ''}</span>
+                  <span className="block text-[11px] text-slate-400">
+                    {d ? formatDay(d) : 'No date'}{r.transactionName ? ` · ${r.transactionName}` : ''}
+                    {' · '}
+                    <span className={r.status === 'Completed' || (r.status as string) === 'Closed' ? 'text-emerald-700 font-semibold' : 'text-amber-700 font-semibold'}>
+                      {r.status === 'Completed' || (r.status as string) === 'Closed' ? 'Closed' : r.status || 'New'}
+                    </span>
+                  </span>
                   <span className="text-xs text-slate-500 line-clamp-2">{r.comment || 'No comment provided.'}</span>
                 </span>
               </label>

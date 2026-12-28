@@ -33,14 +33,12 @@ type Slide =
 
 const shortDay = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
-const isClosed = (r: VoCRecord) => r.status === 'Completed' || (r.status as string) === 'Closed';
 
 /**
  * Full-screen slide show of the dashboard. Every slide is the live chart, not a picture,
  * so pointing at a bar or a phrase still shows its numbers.
  */
 export default function PresentationMode({ records, allRecords, userId, currentUser, onClose, autoDownload = false}: PresentationModeProps) {
-  const closed = useMemo(() => records.filter(isClosed), [records]);
   // Which NPS groups and cases to present, remembered on this computer for this user.
   const choiceKey = getUserPresentationKey(userId);
   const [choice, setChoice] = useState<PresentChoice>(() => readChoice(localStorage.getItem(choiceKey)));
@@ -49,7 +47,7 @@ export default function PresentationMode({ records, allRecords, userId, currentU
     try { localStorage.setItem(choiceKey, JSON.stringify(next)); } catch { /* storage full: keep for this visit */ }
   };
   const [showPicker, setShowPicker] = useState(false);
-  const cases = useMemo(() => presentedCases(closed, choice), [closed, choice]);
+  const cases = useMemo(() => presentedCases(records, choice), [records, choice]);
   // ONE date filter (in the Cases panel) for every page except the Summary, which always shows the last 13 months.
   const from = choice.from ?? '';
   const to = choice.to ?? '';
@@ -334,7 +332,7 @@ export default function PresentationMode({ records, allRecords, userId, currentU
       </div>
 
       {showPicker && (
-        <PresentCasePicker cases={closed} choice={choice} onChange={changeChoice} onClose={() => { setShowPicker(false); rootRef.current?.focus(); }} />
+        <PresentCasePicker cases={records} choice={choice} onChange={changeChoice} onClose={() => { setShowPicker(false); rootRef.current?.focus(); }} />
       )}
 
       {/* Progress dots for the overview slides + case progress */}
